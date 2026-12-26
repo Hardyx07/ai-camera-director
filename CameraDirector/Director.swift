@@ -58,6 +58,7 @@ final class Director {
     private(set) var countdown: Int?
     private var poseNotice = "Show the whole body"
 
+    private var listeners: [Task<Void, Never>] = []
     private let motion = MotionTracker()
     private let words = SharedFiles.load([Cue: String].self, "instructions")
     private let log = AppLog.shared
@@ -74,6 +75,10 @@ final class Director {
     }
 
     func activate() async {
+        // Started once and kept, because each stream ends for good when its listener stops.
+        if listeners.isEmpty {
+            listeners = [Task { await camera.followCamera() }, Task { await followBodies() }]
+        }
         motion.start()
         await camera.start()
     }
@@ -84,8 +89,7 @@ final class Director {
         camera.stop()
     }
 
-    /// Follows the people in view until the calling task is cancelled.
-    func followBodies() async {
+    private func followBodies() async {
         for await sighting in camera.bodies.sightings {
             switch mode {
             case .guiding: guide(with: sighting)
@@ -213,7 +217,8 @@ extension Director {
             for second in stride(from: 5, to: 0, by: -1) {
                 countdown = second
                 try? await Task.sleep(for: .seconds(1))
-                guard mode == .recordingPose else { return countdown = nil }
+                // A cancelled countdown must not carry on in a newer one.
+                guard mode == .recordingPose, countdown == second else { return }
             }
             countdown = nil
         }

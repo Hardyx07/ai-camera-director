@@ -37,8 +37,6 @@ struct CameraScreen: View {
         .background(.black)
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
-        .task { await camera.followCamera() }
-        .task { await director.followBodies() }
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
             case .active: Task { await director.activate() }

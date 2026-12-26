@@ -3,8 +3,8 @@
 A personal iPhone app that suggests shots for a scene, guides people into them with
 one short line at a time, then takes the photo.
 
-**Status:** milestone 1, a camera with 0.5x and 1x zoom, a shutter, and saving to
-Photos. The plan is in [docs/spec.md](docs/spec.md).
+**Status:** patch 1 of 3. Guides people into built-in shots and recorded poses, then takes
+the photo by itself. The plan is in [docs/spec.md](docs/spec.md).
 
 ## Install on an iPhone from Windows
 
@@ -29,5 +29,5 @@ The app stops opening after 7 days. Install it again, or let Sideloadly renew it
 
 ## When something goes wrong
 
-Tap **Build N** in the app to open the log, then share it. The number shows which
-build is installed.
+Tap **Build N** in the app, open **Log**, then share it. The number shows which build is
+installed. **Share last guided shot** sends what the app saw, as joint positions only.

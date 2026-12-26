@@ -22,7 +22,7 @@ final class CameraModel {
         service = CameraService(tracker: bodies)
     }
 
-    /// Follows the camera until the calling task is cancelled.
+    /// Call once. Follows the camera until the calling task is cancelled.
     func followCamera() async {
         for await event in service.events { handle(event) }
     }

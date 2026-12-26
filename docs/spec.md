@@ -55,17 +55,18 @@ images.
 ## Guidance engine
 
 Pure Swift module with no camera code and no Apple-only frameworks, so its tests
-run on Windows. Input: observations and a shot plan. Output: one instruction. No
-AI calls here.
+run on any machine. Input: readings and a shot plan. Output: one instruction. No AI
+calls here.
 
 Check in this order:
 
 1. **Aim**: CoreMotion rotation since the scan vs the `frameBox` centre
-2. Distance: the subject's height vs `subjectBox`
+2. Distance: the subject's height vs `subjectBox`, or width when the photo's edge
+   cuts either one off
 3. Position: the subject's centre vs `subjectBox`
 4. Phone height: pitch plus the subject's vertical position
 5. Pose: joint angles vs the template
-6. Face direction: vs the direction stored with the pose in `poses.json`
+6. Face direction: vs the pose's face, worked out from its nose and ears
 7. "Hold still"
 
 **Only one check controls tilt.** With a `subjectBox`, `phonePitch` sets the tilt
@@ -116,9 +117,15 @@ live in `rules.json`, and the debug screen can change them without a new build.
 6. Front camera
 7. Reference photo: extract its pose and framing on the device
 
-One milestone at a time. Stop for a real-device test after each. The simulator
-has no real camera, so test the engine with fixtures and add a debug mode that
-replays a recorded video.
+Built in three patches, each followed by a real-device test:
+
+1. Works offline: milestones 2, 3 and 5
+2. Gemini: milestone 4, using the poses recorded with patch 1
+3. Extras: milestones 6 and 7
+
+The simulator has no real camera. Instead of replaying video, the debug screen
+shares the readings from the last guided shot. Saved in `shared/fixtures/`, they
+replay through the engine in tests, with no pictures of anyone.
 
 ## Settle by testing
 

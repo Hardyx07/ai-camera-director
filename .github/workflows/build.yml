@@ -64,3 +64,43 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 14
+
+  # The simulator has no camera, so this only proves that the app opens and stays open.
+  launch-check:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Start a simulated iPhone
+        run: |
+          device=$(xcrun simctl create check "iPhone 17")
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device"
+
+      - name: Build for the simulator
+        run: |
+          xcodebuild build -quiet \
+            -project CameraDirector.xcodeproj \
+            -scheme CameraDirector \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+
+      - name: Open the app
+        run: |
+          app=dev.cameradirector.app
+          xcrun simctl bootstatus "$DEVICE"
+          xcrun simctl install "$DEVICE" build/Build/Products/Debug-iphonesimulator/CameraDirector.app
+          xcrun simctl privacy "$DEVICE" grant camera "$app"
+          xcrun simctl launch "$DEVICE" "$app"
+          sleep 6
+          xcrun simctl io "$DEVICE" screenshot launch.png
+          xcrun simctl spawn "$DEVICE" launchctl list | grep "$app"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          path: launch.png
+          archive: false
+          retention-days: 3

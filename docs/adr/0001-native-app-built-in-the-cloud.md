@@ -18,5 +18,5 @@ public because macOS build minutes are then free and unlimited.
   app and kept in the Keychain, not in `Secrets.xcconfig`.
 - There is no live debugger, so the app carries its own log screen.
 - Each app change costs a build and a reinstall. Logic belongs in the guidance
-  engine, which is testable on Windows, and thresholds are adjustable on the phone.
+  engine, which has tests, and thresholds are adjustable on the phone.
 - The app expires after 7 days unless Sideloadly renews it.
