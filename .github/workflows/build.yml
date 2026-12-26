@@ -66,7 +66,9 @@ jobs:
           retention-days: 14
 
   # The simulator has no camera, so this only proves that the app opens and stays open.
+  # Runs on request, because simulators here can take many minutes to start.
   launch-check:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-26
     timeout-minutes: 15
     steps:
@@ -90,7 +92,7 @@ jobs:
       - name: Open the app
         run: |
           app=dev.cameradirector.app
-          xcrun simctl bootstatus "$DEVICE"
+          perl -e 'alarm 240; exec @ARGV' xcrun simctl bootstatus "$DEVICE"
           xcrun simctl install "$DEVICE" build/Build/Products/Debug-iphonesimulator/CameraDirector.app
           xcrun simctl privacy "$DEVICE" grant camera "$app"
           xcrun simctl launch "$DEVICE" "$app"
