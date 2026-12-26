@@ -3,12 +3,21 @@ import SwiftUI
 struct CameraScreen: View {
     @State private var camera = CameraModel()
     @State private var isShowingLog = false
+    @GestureState private var zoomAtPinchStart: Double?
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         VStack(spacing: 20) {
             CameraPreview(session: camera.session)
                 .aspectRatio(3 / 4, contentMode: .fit)
+                .contentShape(.rect)
+                .gesture(pinch)
+                .overlay(alignment: .bottom) {
+                    if let range = camera.zoomRange {
+                        ZoomControl(zoom: camera.zoom, range: range) { camera.setZoom($0, animated: true) }
+                            .padding(.bottom, 12)
+                    }
+                }
 
             Text(camera.message)
                 .font(.headline)
@@ -22,6 +31,7 @@ struct CameraScreen: View {
         .background(.black)
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
+        .task { await camera.followCamera() }
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
             case .active: Task { await camera.start() }
@@ -30,6 +40,14 @@ struct CameraScreen: View {
             }
         }
         .sheet(isPresented: $isShowingLog) { LogScreen() }
+    }
+
+    private var pinch: some Gesture {
+        MagnifyGesture().updating($zoomAtPinchStart) { value, start, _ in
+            let initial = start ?? camera.zoom
+            start = initial
+            camera.setZoom(initial * value.magnification)
+        }
     }
 
     private var controls: some View {

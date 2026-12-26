@@ -16,25 +16,50 @@ enum CameraError: LocalizedError {
     }
 }
 
-/// Owns the capture session. Session state is only touched on `queue`.
+enum CameraEvent: Sendable {
+    case running
+    /// `reason` is an `AVCaptureSession.InterruptionReason` raw value, or nil if the app stopped it.
+    case paused(reason: Int?)
+    case failed(Error)
+    case zoomFailed(Error)
+}
+
+/// Owns the capture session. Everything below `queue` is only touched on it.
 final class CameraService: NSObject, @unchecked Sendable {
     let session = AVCaptureSession()
 
+    /// The only source of whether the camera is running. Supports one listener.
+    let events: AsyncStream<CameraEvent>
+    private let eventSink: AsyncStream<CameraEvent>.Continuation
+
     private let queue = DispatchQueue(label: "camera.session")
     private let output = AVCapturePhotoOutput()
-    private var isConfigured = false
+    private var camera: (device: AVCaptureDevice, zoomRange: ZoomRange)?
+    private var zoom = 1.0
+    private var shouldRun = false
     private var pending: [Int64: CheckedContinuation<Data, Error>] = [:]
 
-    func start() async throws {
+    override init() {
+        (events, eventSink) = AsyncStream.makeStream()
+        super.init()
+    }
+
+    deinit { eventSink.finish() }
+
+    /// Safe to call when already running.
+    func start() async throws -> ZoomRange {
         guard await AVCaptureDevice.requestAccess(for: .video) else {
             throw CameraError.accessDenied
         }
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+        return try await withCheckedThrowingContinuation { continuation in
             queue.async {
                 do {
-                    try self.configureIfNeeded()
-                    if !self.session.isRunning { self.session.startRunning() }
-                    continuation.resume()
+                    let camera = try self.camera ?? self.configure()
+                    self.camera = camera
+                    self.shouldRun = true
+                    self.applyZoom(animated: false)
+                    self.run()
+                    continuation.resume(returning: camera.zoomRange)
                 } catch {
                     continuation.resume(throwing: error)
                 }
@@ -44,7 +69,17 @@ final class CameraService: NSObject, @unchecked Sendable {
 
     func stop() {
         queue.async {
+            self.shouldRun = false
             if self.session.isRunning { self.session.stopRunning() }
+            self.eventSink.yield(.paused(reason: nil))
+        }
+    }
+
+    /// Zoom as people see it, where 1 is the main lens.
+    func setZoom(_ zoom: Double, animated: Bool) {
+        queue.async {
+            self.zoom = zoom
+            self.applyZoom(animated: animated)
         }
     }
 
@@ -67,11 +102,29 @@ final class CameraService: NSObject, @unchecked Sendable {
         }
     }
 
-    private func configureIfNeeded() throws {
-        guard !isConfigured else { return }
-        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else {
-            throw CameraError.unavailable
+    private func run() {
+        if !session.isRunning { session.startRunning() }
+        if session.isRunning { eventSink.yield(.running) }
+    }
+
+    private func applyZoom(animated: Bool) {
+        guard let camera else { return }
+        let factor = camera.zoomRange.factor(for: zoom)
+        do {
+            try camera.device.lockForConfiguration()
+            defer { camera.device.unlockForConfiguration() }
+            if animated {
+                camera.device.ramp(toVideoZoomFactor: factor, withRate: 6)
+            } else {
+                camera.device.videoZoomFactor = factor
+            }
+        } catch {
+            eventSink.yield(.zoomFailed(error))
         }
+    }
+
+    private func configure() throws -> (device: AVCaptureDevice, zoomRange: ZoomRange) {
+        guard let device = Self.backCamera() else { throw CameraError.unavailable }
         let input = try AVCaptureDeviceInput(device: device)
 
         session.beginConfiguration()
@@ -85,8 +138,9 @@ final class CameraService: NSObject, @unchecked Sendable {
         output.maxPhotoQualityPrioritization = .quality
         session.commitConfiguration()
 
-        // The preset picks the active format on commit, so its photo sizes are only valid now.
-        let largest = device.activeFormat.supportedMaxPhotoDimensions.max {
+        // The preset picks the active format on commit, so its limits are only valid now.
+        let format = device.activeFormat
+        let largest = format.supportedMaxPhotoDimensions.max {
             Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height)
         }
         if let largest { output.maxPhotoDimensions = largest }
@@ -94,7 +148,28 @@ final class CameraService: NSObject, @unchecked Sendable {
         if let connection = output.connection(with: .video), connection.isVideoRotationAngleSupported(90) {
             connection.videoRotationAngle = 90
         }
-        isConfigured = true
+        observeSession()
+
+        let range = ZoomRange(
+            mainLensFactor: Self.mainLensFactor(of: device),
+            maximumFactor: format.videoMaxZoomFactor
+        )
+        return (device, range)
+    }
+
+    /// Prefers a camera that covers both the 0.5x and 1x lenses and switches between them itself.
+    private static func backCamera() -> AVCaptureDevice? {
+        let types: [AVCaptureDevice.DeviceType] = [
+            .builtInTripleCamera, .builtInDualWideCamera, .builtInWideAngleCamera,
+        ]
+        return types.lazy.compactMap { AVCaptureDevice.default($0, for: .video, position: .back) }.first
+    }
+
+    private static func mainLensFactor(of device: AVCaptureDevice) -> Double {
+        guard device.constituentDevices.first?.deviceType == .builtInUltraWideCamera,
+              let switchOver = device.virtualDeviceSwitchOverVideoZoomFactors.first
+        else { return 1 }
+        return switchOver.doubleValue
     }
 
     private func finish(_ id: Int64, with result: Result<Data, Error>) {
@@ -103,6 +178,48 @@ final class CameraService: NSObject, @unchecked Sendable {
         }
     }
 }
+
+// MARK: - Interruptions
+
+private extension CameraService {
+    func observeSession() {
+        let center = NotificationCenter.default
+        center.addObserver(
+            self, selector: #selector(wasInterrupted),
+            name: AVCaptureSession.wasInterruptedNotification, object: session
+        )
+        center.addObserver(
+            self, selector: #selector(interruptionEnded),
+            name: AVCaptureSession.interruptionEndedNotification, object: session
+        )
+        center.addObserver(
+            self, selector: #selector(runtimeError),
+            name: AVCaptureSession.runtimeErrorNotification, object: session
+        )
+    }
+
+    @objc func wasInterrupted(_ notification: Notification) {
+        let reason = notification.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int
+        queue.async { self.eventSink.yield(.paused(reason: reason ?? 0)) }
+    }
+
+    @objc func interruptionEnded(_ notification: Notification) {
+        queue.async {
+            if self.shouldRun { self.run() }
+        }
+    }
+
+    @objc func runtimeError(_ notification: Notification) {
+        let error = notification.userInfo?[AVCaptureSessionErrorKey] as? AVError
+        queue.async {
+            self.eventSink.yield(.failed(error ?? CameraError.notRunning))
+            // The system's media service restarted. Other errors could repeat forever if retried.
+            if error?.code == .mediaServicesWereReset, self.shouldRun { self.run() }
+        }
+    }
+}
+
+// MARK: - Photo delivery
 
 extension CameraService: AVCapturePhotoCaptureDelegate {
     func photoOutput(

@@ -105,7 +105,8 @@ live in `rules.json`, and the debug screen can change them without a new build.
 
 ## Milestones
 
-0. Prove the route: preview and shutter, built by GitHub, opened on the iPhone
+0. Prove the route: preview and shutter, built by GitHub, opened on the iPhone.
+   Done 2026-12-26.
 1. Camera, zoom, manual shutter, save to Photos
 2. Guidance engine with one hardcoded shot and one made-up pose, plus unit tests
 3. Debug screen: photograph a real pose, extract joints with Vision, save to

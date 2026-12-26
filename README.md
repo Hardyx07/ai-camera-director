@@ -3,8 +3,8 @@
 A personal iPhone app that suggests shots for a scene, guides people into them with
 one short line at a time, then takes the photo.
 
-**Status:** milestone 0, a camera preview and shutter that prove the build route.
-The plan is in [docs/spec.md](docs/spec.md).
+**Status:** milestone 1, a camera with 0.5x and 1x zoom, a shutter, and saving to
+Photos. The plan is in [docs/spec.md](docs/spec.md).
 
 ## Install on an iPhone from Windows
 
