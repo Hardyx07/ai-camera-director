@@ -98,7 +98,8 @@ struct CameraScreen: View {
             Group {
                 if director.mode == .free { lastPhoto } else { Button("Cancel") { director.cancel() } }
             }
-            .frame(maxWidth: .infinity, minHeight: 64)
+            .frame(maxWidth: .infinity)
+            .frame(height: 64)
 
             Button {
                 Task { await director.shutter() }
@@ -123,7 +124,8 @@ struct CameraScreen: View {
                     Color.clear
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 64)
+            .frame(maxWidth: .infinity)
+            .frame(height: 64)
         }
         .font(.headline)
         .padding(.bottom, 24)
@@ -137,6 +139,9 @@ struct CameraScreen: View {
                 .frame(width: 48, height: 64)
                 .clipShape(.rect(cornerRadius: 8))
                 .accessibilityLabel("Last photo")
+        } else {
+            // Keeps the shutter in the middle.
+            Color.clear
         }
     }
 }

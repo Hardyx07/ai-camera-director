@@ -72,12 +72,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Start a simulated iPhone
-        run: |
-          device=$(xcrun simctl create check "iPhone 17")
-          echo "DEVICE=$device" >> "$GITHUB_ENV"
-          xcrun simctl boot "$device"
-
       - name: Build for the simulator
         run: |
           xcodebuild build -quiet \
@@ -86,6 +80,12 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build \
             ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+
+      - name: Start a simulated iPhone
+        run: |
+          device=$(xcrun simctl create check "iPhone 17")
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device"
 
       - name: Open the app
         run: |
