@@ -83,7 +83,9 @@ private let wideScan = ScanView(pitch: 10, horizontalFieldOfView: 90, verticalFi
     @Test func ignoresOtherPeople() throws {
         var attempt = try Attempt()
         let passerBy = Body.standing(in: Box(top: 300, left: 20, bottom: 700, right: 170))
-        #expect(attempt.hold(passerBy, .standing()).cues == [.holdStill])
+        let shown = attempt.hold(passerBy, .standing())
+        #expect(shown.cues == [.holdStill])
+        #expect(shown.last?.subject == .standing())
     }
 }
 
@@ -127,6 +129,25 @@ private let wideScan = ScanView(pitch: 10, horizontalFieldOfView: 90, verticalFi
         #expect(turned.hold(.standing().leftArmUp).cue == .lookLeft)
         var mirrored = try Attempt(pose: .standing().leftArmUp.with(towardsLeft))
         #expect(mirrored.hold(.standing().rightArmUp).cue == .lookRight)
+    }
+}
+
+@Suite struct PoseOutline {
+    private let pose = Body(
+        box: Box(top: 100, left: 300, bottom: 900, right: 500),
+        joints: [.nose: Point(x: 400, y: 150), .leftAnkle: Point(x: 420, y: 860)]
+    )
+
+    @Test func fillsTheHeightOfAWholeBody() {
+        let placed = pose.placed(in: Box(top: 300, left: 600, bottom: 700, right: 800))
+        #expect(placed.box == Box(top: 300, left: 650, bottom: 700, right: 750))
+        #expect(placed.joints[.nose] == Point(x: 700, y: 325))
+    }
+
+    @Test func fillsTheWidthWhenThePhotoCutsTheLegsOff() {
+        let placed = pose.placed(in: Box(top: 200, left: 300, bottom: 1000, right: 700))
+        #expect(placed.joints[.nose] == Point(x: 500, y: 300))
+        #expect(placed.joints[.leftAnkle] == Point(x: 540, y: 1720))
     }
 }
 

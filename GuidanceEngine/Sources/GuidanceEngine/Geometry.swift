@@ -30,10 +30,10 @@ public struct Box: Equatable, Sendable {
     public var center: Point { Point(x: (left + right) / 2, y: (top + bottom) / 2) }
 
     /// True when the photo's top or bottom edge cuts the area off.
-    var isCutOff: Bool { top <= 15 || bottom >= 985 }
+    public var isCutOff: Bool { top <= 15 || bottom >= 985 }
 
     /// Shared area divided by combined area: 1 for the same box, 0 for no overlap.
-    func overlap(with other: Box) -> Double {
+    public func overlap(with other: Box) -> Double {
         let width = min(right, other.right) - max(left, other.left)
         let height = min(bottom, other.bottom) - max(top, other.top)
         guard width > 0, height > 0 else { return 0 }

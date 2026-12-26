@@ -3,9 +3,7 @@ import Foundation
 /// Turns what the phone senses into one instruction at a time. Feed it observations in
 /// time order, and make a new one for each attempt at a shot.
 public struct GuidanceEngine: Sendable {
-    /// May change while guiding, so thresholds can be tuned on the phone.
-    public var rules: Rules
-
+    private let rules: Rules
     private let shot: ShotPlan
     private let pose: Pose?
     private let aim: (turn: Double, pitch: Double)?
@@ -35,13 +33,16 @@ public struct GuidanceEngine: Sendable {
         startTime = start
         let slack = time - start >= rules.relaxAfter ? rules.relaxFactor : 1
 
-        let correction = self.correction(for: observation, slack: slack)
+        var subject: Body?
+        if let target = shot.subjectBox { subject = self.subject(among: observation.bodies, near: target) }
+        let correction = self.correction(for: observation, subject: subject, slack: slack)
         passingSince = correction == nil ? passingSince ?? time : nil
 
         let instruction = steady(correction ?? Instruction(.holdStill), at: time)
         let hasPassedLongEnough = passingSince.map { time - $0 >= rules.readyDelay } ?? false
         return Guidance(
             instruction: instruction,
+            subject: subject,
             isReady: hasPassedLongEnough && instruction.cue == .holdStill
         )
     }
@@ -72,7 +73,7 @@ public struct GuidanceEngine: Sendable {
 
 private extension GuidanceEngine {
     /// The first thing that is wrong, or nil when the shot is right.
-    mutating func correction(for now: Observation, slack: Double) -> Instruction? {
+    mutating func correction(for now: Observation, subject: Body?, slack: Double) -> Instruction? {
         if let aim, fails(.turn, by: now.turn - aim.turn, rules.aim, slack) {
             return Instruction(now.turn > aim.turn ? .turnLeft : .turnRight)
         }
@@ -80,7 +81,7 @@ private extension GuidanceEngine {
             guard let aim, fails(.pitch, by: now.pitch - aim.pitch, rules.aim, slack) else { return nil }
             return Instruction(now.pitch > aim.pitch ? .tiltDown : .tiltUp)
         }
-        guard let body = subject(among: now.bodies, near: target) else { return Instruction(.stepIn) }
+        guard let body = subject else { return Instruction(.stepIn) }
         if let placement = self.placement(of: body.box, target: target, pitch: now.pitch, slack: slack) {
             return placement
         }
@@ -127,7 +128,7 @@ private extension GuidanceEngine {
     }
 
     /// A failing check must come back within the stricter exit tolerance to pass.
-    mutating func fails(_ check: Check, by error: Double, _ tolerance: Tolerance, _ slack: Double) -> Bool {
+    private mutating func fails(_ check: Check, by error: Double, _ tolerance: Tolerance, _ slack: Double) -> Bool {
         let limit = failing.contains(check) ? tolerance.exit : tolerance.enter
         if abs(error) > limit * slack {
             failing.insert(check)

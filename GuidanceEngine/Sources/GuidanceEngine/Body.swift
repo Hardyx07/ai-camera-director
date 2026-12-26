@@ -31,6 +31,25 @@ public struct Body: Codable, Equatable, Sendable {
         self.joints = joints
     }
 
+    /// The same body moved and resized to stand in `target`, keeping its shape.
+    public func placed(in target: Box) -> Body {
+        let scale = target.isCutOff ? target.width / box.width : target.height / box.height
+        // A cut-off body lines up at the head, because its feet are outside the photo.
+        let top = target.isCutOff ? target.top : target.center.y - box.height * scale / 2
+        func move(_ point: Point) -> Point {
+            Point(
+                x: target.center.x + (point.x - box.center.x) * scale,
+                y: top + (point.y - box.top) * scale
+            )
+        }
+        let topLeft = move(Point(x: box.left, y: box.top))
+        let bottomRight = move(Point(x: box.right, y: box.bottom))
+        return Body(
+            box: Box(top: topLeft.y, left: topLeft.x, bottom: bottomRight.y, right: bottomRight.x),
+            joints: joints.mapValues(move)
+        )
+    }
+
     /// The bend at `vertex` in degrees, 180 when straight.
     func angle(_ first: Joint, _ vertex: Joint, _ second: Joint) -> Double? {
         guard let a = joints[first], let v = joints[vertex], let b = joints[second] else { return nil }

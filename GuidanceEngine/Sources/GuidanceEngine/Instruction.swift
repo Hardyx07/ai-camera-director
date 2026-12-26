@@ -26,6 +26,8 @@ public struct Instruction: Equatable, Sendable {
 public struct Guidance: Equatable, Sendable {
     /// The one instruction to show now.
     public let instruction: Instruction
+    /// The person being guided, when the shot has a subject and they are in view.
+    public let subject: Body?
     /// True once every check has passed for long enough to take the photo.
     public let isReady: Bool
 }
