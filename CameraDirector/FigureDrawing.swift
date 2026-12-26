@@ -32,7 +32,7 @@ extension GraphicsContext {
 
 private extension Path {
     /// Joins the joints that can be seen, leaving a gap where one is missing.
-    mutating func addLine(through joints: [Joint], of body: Figure, _ place: (PhotoPoint) -> CGPoint) {
+    mutating func addLine(through joints: [BodyJoint], of body: Figure, _ place: (PhotoPoint) -> CGPoint) {
         var isDrawing = false
         for joint in joints {
             guard let point = body.joints[joint] else {

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Left and right are the person's own sides, not the photo's.
-public enum Joint: String, CaseIterable, Codable, CodingKeyRepresentable, Sendable {
+public enum BodyJoint: String, CaseIterable, Codable, CodingKeyRepresentable, Sendable {
     case nose, leftEye, rightEye, leftEar, rightEar, neck
     case leftShoulder, rightShoulder, leftElbow, rightElbow, leftWrist, rightWrist
     case root, leftHip, rightHip, leftKnee, rightKnee, leftAnkle, rightAnkle
@@ -11,7 +11,7 @@ public enum Limb: String, Codable, CaseIterable, Sendable {
     case leftArm, rightArm, leftLeg, rightLeg
 
     /// From the body outwards.
-    public var joints: [Joint] {
+    public var joints: [BodyJoint] {
         switch self {
         case .leftArm: [.leftShoulder, .leftElbow, .leftWrist]
         case .rightArm: [.rightShoulder, .rightElbow, .rightWrist]
@@ -24,9 +24,9 @@ public enum Limb: String, Codable, CaseIterable, Sendable {
 /// One person as seen in the photo area. Joints that cannot be seen are missing.
 public struct Figure: Codable, Equatable, Sendable {
     public var box: Box
-    public var joints: [Joint: PhotoPoint]
+    public var joints: [BodyJoint: PhotoPoint]
 
-    public init(box: Box, joints: [Joint: PhotoPoint]) {
+    public init(box: Box, joints: [BodyJoint: PhotoPoint]) {
         self.box = box
         self.joints = joints
     }
@@ -51,7 +51,7 @@ public struct Figure: Codable, Equatable, Sendable {
     }
 
     /// The bend at `vertex` in degrees, 180 when straight.
-    func angle(_ first: Joint, _ vertex: Joint, _ second: Joint) -> Double? {
+    func angle(_ first: BodyJoint, _ vertex: BodyJoint, _ second: BodyJoint) -> Double? {
         guard let a = joints[first], let v = joints[vertex], let b = joints[second] else { return nil }
         let toA = atan2(a.y - v.y, (a.x - v.x) * photoWidthToHeight)
         let toB = atan2(b.y - v.y, (b.x - v.x) * photoWidthToHeight)

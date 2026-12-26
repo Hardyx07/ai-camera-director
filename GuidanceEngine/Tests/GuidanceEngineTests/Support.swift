@@ -34,7 +34,7 @@ extension Box {
 extension Figure {
     /// Someone standing straight, arms down, facing the camera.
     static func standing(in box: Box = .target) -> Figure {
-        let places: [Joint: (Double, Double)] = [
+        let places: [BodyJoint: (Double, Double)] = [
             .nose: (0.50, 0.07), .leftEar: (0.60, 0.07), .rightEar: (0.40, 0.07), .neck: (0.50, 0.17),
             .leftShoulder: (0.78, 0.19), .rightShoulder: (0.22, 0.19),
             .leftElbow: (0.86, 0.36), .rightElbow: (0.14, 0.36),
@@ -48,7 +48,7 @@ extension Figure {
         })
     }
 
-    func with(_ changes: [Joint: PhotoPoint]) -> Figure {
+    func with(_ changes: [BodyJoint: PhotoPoint]) -> Figure {
         Figure(box: box, joints: joints.merging(changes) { $1 })
     }
 

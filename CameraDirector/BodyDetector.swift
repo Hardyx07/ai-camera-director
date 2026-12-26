@@ -21,7 +21,7 @@ enum BodyDetector {
         let outlines = (people.results ?? []).map { Box($0.boundingBox) }
         return try (poses.results ?? []).compactMap { person in
             let points = try person.recognizedPoints(.all)
-            var joints: [Joint: PhotoPoint] = [:]
+            var joints: [BodyJoint: PhotoPoint] = [:]
             for (joint, name) in names {
                 guard let point = points[name], point.confidence >= minimumConfidence else { continue }
                 joints[joint] = PhotoPoint(point.location)
@@ -38,7 +38,7 @@ enum BodyDetector {
         }
     }
 
-    private static let names: [Joint: VNHumanBodyPoseObservation.JointName] = [
+    private static let names: [BodyJoint: VNHumanBodyPoseObservation.JointName] = [
         .nose: .nose, .leftEye: .leftEye, .rightEye: .rightEye, .leftEar: .leftEar, .rightEar: .rightEar,
         .neck: .neck, .leftShoulder: .leftShoulder, .rightShoulder: .rightShoulder,
         .leftElbow: .leftElbow, .rightElbow: .rightElbow, .leftWrist: .leftWrist, .rightWrist: .rightWrist,

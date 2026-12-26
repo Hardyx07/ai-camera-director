@@ -18,7 +18,7 @@ struct PoseMatcher: Sendable {
 
     /// One bend to compare, and what to say when it is too small or too large.
     private struct Bend {
-        let outer: Joint, vertex: Joint, inner: Joint
+        let outer: BodyJoint, vertex: BodyJoint, inner: BodyJoint
         let limb: Limb
         let tooSmall: Cue, tooLarge: Cue
     }
@@ -64,10 +64,10 @@ struct PoseMatcher: Sendable {
     }
 }
 
-private extension Joint {
-    var mirrored: Joint {
-        if rawValue.hasPrefix("left") { return Joint(rawValue: "right" + rawValue.dropFirst(4))! }
-        if rawValue.hasPrefix("right") { return Joint(rawValue: "left" + rawValue.dropFirst(5))! }
+private extension BodyJoint {
+    var mirrored: BodyJoint {
+        if rawValue.hasPrefix("left") { return BodyJoint(rawValue: "right" + rawValue.dropFirst(4))! }
+        if rawValue.hasPrefix("right") { return BodyJoint(rawValue: "left" + rawValue.dropFirst(5))! }
         return self
     }
 }

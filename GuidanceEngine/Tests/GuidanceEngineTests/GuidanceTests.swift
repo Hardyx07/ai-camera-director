@@ -119,8 +119,8 @@ private let wideScan = ScanView(pitch: 10, horizontalFieldOfView: 90, verticalFi
     }
 
     @Test func fixesTheFaceLast() throws {
-        let towardsLeft: [Joint: PhotoPoint] = [.nose: PhotoPoint(x: 470, y: 156)]
-        let towardsRight: [Joint: PhotoPoint] = [.nose: PhotoPoint(x: 530, y: 156)]
+        let towardsLeft: [BodyJoint: PhotoPoint] = [.nose: PhotoPoint(x: 470, y: 156)]
+        let towardsRight: [BodyJoint: PhotoPoint] = [.nose: PhotoPoint(x: 530, y: 156)]
         var facing = try Attempt(pose: .standing())
         #expect(facing.hold(.standing().with(towardsRight)).cue == .faceCamera)
 
