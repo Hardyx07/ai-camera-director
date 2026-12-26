@@ -13,6 +13,29 @@ public enum Gemini {
         /// Google's name for the problem, such as `quota_exceeded`.
         public let code: String
         public let message: String
+
+        public init(code: String, message: String) {
+            self.code = code
+            self.message = message
+        }
+
+        public enum Cause: Sendable { case key, limit, busy, other }
+
+        public var cause: Cause {
+            switch code {
+            case "authentication", "unauthenticated", "permission_denied": .key
+            case "quota_exceeded", "rate_limit_exceeded", "too_many_requests", "resource_exhausted": .limit
+            case "service_unavailable", "unavailable", "api_error", "internal", "deadline_exceeded": .busy
+            // A made-up key comes back as a general "invalid argument".
+            default: message.contains("API key") ? .key : .other
+            }
+        }
+    }
+
+    public static let address = URL(string: "https://generativelanguage.googleapis.com/v1beta/interactions")!
+
+    public static func headers(key: String) -> [String: String] {
+        ["x-goog-api-key": key, "Content-Type": "application/json", "Api-Revision": "2026-05-20"]
     }
 
     public static func prompt(template: String, pitch: Double, poses: [Pose]) -> String {
@@ -55,8 +78,11 @@ public enum Gemini {
     }
 
     public static func problem(in reply: Data) -> Problem? {
-        guard let failure = try? JSONDecoder().decode(Failure.self, from: reply) else { return nil }
-        return Problem(code: failure.error.code, message: failure.error.message)
+        let decoder = JSONDecoder()
+        // Problems with the key come from a different part of Google, which sends a list.
+        let failure = (try? decoder.decode(Failure.self, from: reply))
+            ?? (try? decoder.decode([Failure].self, from: reply))?.first
+        return failure.map { Problem(code: $0.error.code, message: $0.error.message) }
     }
 
     private struct Interaction: Decodable {
@@ -74,6 +100,16 @@ public enum Gemini {
         struct Detail: Decodable {
             let code: String
             let message: String
+
+            private enum CodingKeys: CodingKey { case code, status, message }
+
+            /// The name is in `code`, or in `status` when `code` is a number.
+            init(from decoder: Decoder) throws {
+                let values = try decoder.container(keyedBy: CodingKeys.self)
+                message = try values.decode(String.self, forKey: .message)
+                code = try values.decodeIfPresent(String.self, forKey: .status)?.lowercased()
+                    ?? values.decode(String.self, forKey: .code)
+            }
         }
 
         let error: Detail

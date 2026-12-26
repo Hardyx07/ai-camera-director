@@ -5,7 +5,8 @@ import Testing
 @Suite struct ReadingShotPlans {
     private func plans(_ shots: String...) throws -> [ShotPlan] {
         let json = "{\"shots\": [\(shots.joined(separator: ","))]}"
-        return try ShotPlanReader.plans(from: Data(json.utf8), knownPoses: ["arm-up"])
+        let pose = Pose(id: "arm-up", name: "Arm up", body: Figure.standing().leftArmUp)
+        return try ShotPlanReader.plans(from: Data(json.utf8), poses: [pose])
     }
 
     private func shot(
@@ -48,6 +49,10 @@ import Testing
         #expect(scene.count == 1)
         #expect(scene.first?.subjectBox == nil)
         #expect(scene.first?.poseId == nil)
+        // Too close to the edge for this pose, which needs about 280 across.
+        let edge = try plans(shot(subject: "[150, 0, 900, 200]", pose: "\"arm-up\""))
+        #expect(edge.count == 1)
+        #expect(edge.first?.poseId == nil)
     }
 
     @Test func limitsWordsTiltAndExposure() throws {
@@ -76,7 +81,7 @@ import Testing
 
     @Test func rejectsAnAnswerThatIsNotPlans() {
         #expect(throws: (any Error).self) {
-            try ShotPlanReader.plans(from: Data("Sorry, I cannot help.".utf8), knownPoses: [])
+            try ShotPlanReader.plans(from: Data("Sorry, I cannot help.".utf8), poses: [])
         }
     }
 }
@@ -121,6 +126,22 @@ import Testing
         let reply = "{\"error\": {\"code\": \"quota_exceeded\", \"message\": \"Daily quota\"}}"
         #expect(Gemini.problem(in: Data(reply.utf8)) == Gemini.Problem(code: "quota_exceeded", message: "Daily quota"))
         #expect(Gemini.problem(in: Data("<html>".utf8)) == nil)
+    }
+
+    /// Copied from Google's real reply to a made-up key on 2026-12-26.
+    @Test func recognisesARefusedKey() {
+        let reply = """
+        [{"error": {"code": 400, "message": "API key not valid. Please pass a valid API key.",
+                    "status": "INVALID_ARGUMENT", "details": []}}]
+        """
+        #expect(Gemini.problem(in: Data(reply.utf8))?.cause == .key)
+    }
+
+    @Test func tellsProblemsApart() {
+        let causes = ["authentication", "quota_exceeded", "service_unavailable", "invalid_request"].map {
+            Gemini.Problem(code: $0, message: "").cause
+        }
+        #expect(causes == [.key, .limit, .busy, .other])
     }
 }
 
@@ -179,5 +200,29 @@ import Testing
         // Its bottom right corner is on the horizon too: atan(1 / 1.414) = 35.3 degrees.
         let corner = view.direction(of: PhotoPoint(x: 1000, y: 1000))
         #expect(abs(corner.pitch) < 0.1 && abs(corner.turn - 35.3) < 0.1)
+    }
+}
+
+@Suite struct HidingHeads {
+    /// Someone 800 tall has a head of about 800 / 7.5 = 107, so it ends near 207.
+    @Test func coversTheHeadOfAWholeBody() throws {
+        let head = try #require(Figure.standing().head)
+        #expect(head.top <= 100 && head.bottom >= 207)
+        #expect(head.left <= 460 && head.right >= 540)
+        #expect(head.height < 200)
+    }
+
+    /// From nose to ear is about 11 cm and a head is about 23 cm tall.
+    @Test func coversAHeadCloseUpFromTheSide() throws {
+        let figure = Figure(box: .full, joints: [.nose: PhotoPoint(x: 600, y: 400), .leftEar: PhotoPoint(x: 450, y: 400)])
+        let head = try #require(figure.head)
+        #expect(head.height >= 112 * 23 / 11)
+        #expect(head.right > 600 && head.left < 450)
+    }
+
+    @Test func leavesAHiddenFaceAlone() {
+        var figure = Figure.standing()
+        for joint in [BodyJoint.nose, .leftEar, .rightEar] { figure.joints[joint] = nil }
+        #expect(figure.head == nil)
     }
 }

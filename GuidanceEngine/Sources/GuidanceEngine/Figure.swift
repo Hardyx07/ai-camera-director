@@ -50,6 +50,26 @@ public struct Figure: Codable, Equatable, Sendable {
         )
     }
 
+    /// The area the head fills, on the generous side. Nil when no part of the face is seen.
+    /// Hides faces that a face detector misses.
+    public var head: Box? {
+        let face = [.nose, .leftEye, .rightEye, .leftEar, .rightEar].compactMap { (joint: BodyJoint) in joints[joint] }
+        guard !face.isEmpty else { return nil }
+        let count = Double(face.count)
+        let center = PhotoPoint(x: face.map(\.x).reduce(0, +) / count, y: face.map(\.y).reduce(0, +) / count)
+
+        func distance(_ a: PhotoPoint, _ b: PhotoPoint) -> Double { hypot((a.x - b.x) * photoWidthToHeight, a.y - b.y) }
+        let faceSize = face.flatMap { a in face.map { distance(a, $0) } }.max() ?? 0
+        var shoulders = 0.0
+        if let left = joints[.leftShoulder], let right = joints[.rightShoulder] { shoulders = distance(left, right) }
+
+        // Each measure fails in some view: height when the legs are cut off, shoulders from
+        // the side, and face size from far away.
+        let half = max(box.height * 0.16, shoulders * 0.9, faceSize * 2.5) / 2
+        let halfAcross = half / photoWidthToHeight
+        return Box(top: center.y - half, left: center.x - halfAcross, bottom: center.y + half, right: center.x + halfAcross)
+    }
+
     /// The bend at `vertex` in degrees, 180 when straight.
     func angle(_ first: BodyJoint, _ vertex: BodyJoint, _ second: BodyJoint) -> Double? {
         guard let a = joints[first], let v = joints[vertex], let b = joints[second] else { return nil }

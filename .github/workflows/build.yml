@@ -2,7 +2,8 @@ name: Build iPhone app
 
 on:
   push:
-    paths-ignore: ["**.md"]
+    # The prompt in shared/ is part of the app. Other text files are not.
+    paths: ["**", "!**.md", "shared/**"]
   workflow_dispatch:
 
 permissions:

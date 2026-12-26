@@ -8,9 +8,9 @@ public enum ShotPlanReader {
     static let steepestPitch = 30.0
 
     /// Returns at most 3 plans. Throws only when the JSON as a whole cannot be read.
-    public static func plans(from json: Data, knownPoses: Set<String>) throws -> [ShotPlan] {
+    public static func plans(from json: Data, poses: [Pose]) throws -> [ShotPlan] {
         let reply = try JSONDecoder().decode(Reply.self, from: json)
-        return Array(reply.shots.compactMap { $0.draft?.plan(knownPoses: knownPoses) }.prefix(3))
+        return Array(reply.shots.compactMap { $0.draft?.plan(poses: poses) }.prefix(3))
     }
 
     private struct Reply: Decodable { let shots: [Entry] }
@@ -29,7 +29,7 @@ public enum ShotPlanReader {
         let phonePitch: Double?
         let exposureBias: Double?
 
-        func plan(knownPoses: Set<String>) -> ShotPlan? {
+        func plan(poses: [Pose]) -> ShotPlan? {
             let words = title.split(whereSeparator: \.isWhitespace).prefix(4)
             guard !words.isEmpty, let frame = Box(checking: frameBox, minimumSize: 50) else { return nil }
 
@@ -38,13 +38,14 @@ public enum ShotPlanReader {
                 guard let box = Box(checking: subjectBox, minimumSize: 50), box.height >= 150 else { return nil }
                 subject = box
             }
-            let pose = subject == nil ? nil : poseId.flatMap { knownPoses.contains($0) ? $0 : nil }
+            let pose = poses.first { $0.id == poseId }
+            let fits = subject.flatMap { place in pose.map { $0.body.placed(in: place).box.isInsidePhoto } } ?? false
 
             return ShotPlan(
                 title: words.joined(separator: " "),
                 frameBox: frame.asFrame,
                 subjectBox: subject,
-                poseId: pose,
+                poseId: fits ? poseId : nil,
                 phonePitch: (phonePitch ?? 0).limited(to: steepestPitch),
                 exposureBias: (exposureBias ?? 0).limited(to: 1)
             )
@@ -63,6 +64,9 @@ private extension Box {
         self.init(top: inside[0], left: inside[1], bottom: inside[2], right: inside[3])
         guard width >= minimumSize, height >= minimumSize else { return nil }
     }
+
+    /// The bottom may reach outside, because a shot can cut someone off at the waist.
+    var isInsidePhoto: Bool { top >= -20 && left >= -20 && right <= 1020 }
 
     /// The nearest area with the photo's shape. Grows rather than cutting anything off.
     var asFrame: Box {
