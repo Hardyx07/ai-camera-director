@@ -1,5 +1,3 @@
-import Foundation
-
 /// Turns what the phone senses into one instruction at a time. Feed it readings in
 /// time order, and make a new one for each attempt at a shot.
 public struct GuidanceEngine: Sendable {
@@ -151,18 +149,5 @@ private extension GuidanceEngine {
         let body = followed ?? bodies.min { mismatch($0.box) < mismatch($1.box) }
         lastSubjectBox = body?.box
         return body
-    }
-}
-
-private extension ScanView {
-    /// Where to point the phone to centre a place in the scan.
-    func direction(of point: PhotoPoint) -> (turn: Double, pitch: Double) {
-        func degrees(_ offset: Double, _ fieldOfView: Double) -> Double {
-            atan(offset / 500 * tan(fieldOfView / 2 * .pi / 180)) * 180 / .pi
-        }
-        return (
-            degrees(point.x - 500, horizontalFieldOfView),
-            pitch + degrees(500 - point.y, verticalFieldOfView)
-        )
     }
 }

@@ -23,6 +23,17 @@ public struct ShotPlan: Codable, Equatable, Sendable {
         self.phonePitch = phonePitch
         self.exposureBias = exposureBias
     }
+
+    /// The zoom that turns `frameBox` into the whole photo.
+    public func zoom(scannedAt scanZoom: Double) -> Double { scanZoom * 1000 / frameBox.width }
+
+    /// The same shot in the middle of a scan, at 1x.
+    public func centered(inScanAt scanZoom: Double) -> ShotPlan {
+        let half = min(scanZoom, 1) * 500
+        var shot = self
+        shot.frameBox = Box(top: 500 - half, left: 500 - half, bottom: 500 + half, right: 500 + half)
+        return shot
+    }
 }
 
 /// How the phone was held when the scan was taken, and how much of the world it showed.
@@ -36,6 +47,32 @@ public struct ScanView: Codable, Equatable, Sendable {
         self.pitch = pitch
         self.horizontalFieldOfView = horizontalFieldOfView
         self.verticalFieldOfView = verticalFieldOfView
+    }
+
+    /// - Parameters:
+    ///   - longSide: degrees the camera sees along the photo's long side at its widest.
+    ///   - zoomFactor: the camera's own factor, 1 at its widest.
+    public init(pitch: Double, longSide: Double, zoomFactor: Double) {
+        let half = tan(longSide / 2 * .pi / 180) / zoomFactor
+        self.init(
+            pitch: pitch,
+            horizontalFieldOfView: 2 * atan(half * photoWidthToHeight) * 180 / .pi,
+            verticalFieldOfView: 2 * atan(half) * 180 / .pi
+        )
+    }
+
+    /// Where to point the phone to centre a place in the scan. Exact for wide lenses,
+    /// where simply adding angles would be several degrees off.
+    func direction(of point: PhotoPoint) -> (turn: Double, pitch: Double) {
+        let right = (point.x - 500) / 500 * tan(horizontalFieldOfView / 2 * .pi / 180)
+        let up = (500 - point.y) / 500 * tan(verticalFieldOfView / 2 * .pi / 180)
+        let tilt = pitch * .pi / 180
+        let ahead = cos(tilt) - up * sin(tilt)
+        let height = up * cos(tilt) + sin(tilt)
+        return (
+            atan2(right, ahead) * 180 / .pi,
+            atan2(height, (right * right + ahead * ahead).squareRoot()) * 180 / .pi
+        )
     }
 }
 

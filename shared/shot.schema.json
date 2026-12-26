@@ -1,0 +1,51 @@
+{
+  "type": "object",
+  "properties": {
+    "shots": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Names the shot in at most 4 words."
+          },
+          "frameBox": {
+            "type": "array",
+            "items": { "type": "number", "minimum": 0, "maximum": 1000 },
+            "minItems": 4,
+            "maxItems": 4,
+            "description": "[ymin, xmin, ymax, xmax] in the picture. The part that becomes the photo."
+          },
+          "subjectBox": {
+            "type": ["array", "null"],
+            "items": { "type": "number", "minimum": 0, "maximum": 1000 },
+            "minItems": 4,
+            "maxItems": 4,
+            "description": "[ymin, xmin, ymax, xmax] inside the final photo. Null for a shot without a person."
+          },
+          "poseId": {
+            "type": ["string", "null"],
+            "description": "One of the listed pose ids, or null."
+          },
+          "phonePitch": {
+            "type": "number",
+            "minimum": -30,
+            "maximum": 30,
+            "description": "Degrees from level for the final photo. Positive tilts up."
+          },
+          "exposureBias": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1,
+            "description": "0 is normal, negative is darker, positive is brighter."
+          }
+        },
+        "required": ["title", "frameBox", "subjectBox", "poseId", "phonePitch", "exposureBias"]
+      }
+    }
+  },
+  "required": ["shots"]
+}
