@@ -13,6 +13,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  engine-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift test --package-path GuidanceEngine
+
   build:
     runs-on: macos-26
     timeout-minutes: 20

@@ -1,0 +1,14 @@
+{
+  "changeDelay": 0.4,
+  "minimumDisplay": 1.0,
+  "readyDelay": 0.6,
+  "relaxAfter": 20,
+  "relaxFactor": 1.6,
+  "aim": { "enter": 6, "exit": 4 },
+  "distance": { "enter": 0.18, "exit": 0.12 },
+  "position": { "enter": 90, "exit": 60 },
+  "pitch": { "enter": 7, "exit": 5 },
+  "height": { "enter": 90, "exit": 60 },
+  "pose": { "enter": 28, "exit": 20 },
+  "face": { "enter": 25, "exit": 17 }
+}

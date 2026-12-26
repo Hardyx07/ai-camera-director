@@ -1,0 +1,30 @@
+[
+  {
+    "id": "arm-up",
+    "name": "Arm up (made up)",
+    "body": {
+      "box": [100, 345, 900, 665],
+      "joints": {
+        "nose": { "x": 480, "y": 255 },
+        "leftEye": { "x": 495, "y": 245 },
+        "rightEye": { "x": 465, "y": 245 },
+        "leftEar": { "x": 515, "y": 250 },
+        "rightEar": { "x": 445, "y": 250 },
+        "neck": { "x": 480, "y": 325 },
+        "leftShoulder": { "x": 575, "y": 330 },
+        "rightShoulder": { "x": 385, "y": 330 },
+        "leftElbow": { "x": 640, "y": 225 },
+        "rightElbow": { "x": 365, "y": 440 },
+        "leftWrist": { "x": 650, "y": 115 },
+        "rightWrist": { "x": 360, "y": 545 },
+        "root": { "x": 480, "y": 565 },
+        "leftHip": { "x": 530, "y": 565 },
+        "rightHip": { "x": 430, "y": 565 },
+        "leftKnee": { "x": 535, "y": 715 },
+        "rightKnee": { "x": 425, "y": 715 },
+        "leftAnkle": { "x": 535, "y": 865 },
+        "rightAnkle": { "x": 425, "y": 865 }
+      }
+    }
+  }
+]

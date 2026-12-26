@@ -1,0 +1,72 @@
+import Foundation
+
+/// Left and right are the person's own sides, not the photo's.
+public enum Joint: String, CaseIterable, Codable, CodingKeyRepresentable, Sendable {
+    case nose, leftEye, rightEye, leftEar, rightEar, neck
+    case leftShoulder, rightShoulder, leftElbow, rightElbow, leftWrist, rightWrist
+    case root, leftHip, rightHip, leftKnee, rightKnee, leftAnkle, rightAnkle
+}
+
+public enum Limb: String, Codable, CaseIterable, Sendable {
+    case leftArm, rightArm, leftLeg, rightLeg
+
+    /// From the body outwards.
+    public var joints: [Joint] {
+        switch self {
+        case .leftArm: [.leftShoulder, .leftElbow, .leftWrist]
+        case .rightArm: [.rightShoulder, .rightElbow, .rightWrist]
+        case .leftLeg: [.leftHip, .leftKnee, .leftAnkle]
+        case .rightLeg: [.rightHip, .rightKnee, .rightAnkle]
+        }
+    }
+}
+
+/// One person as seen in the photo area. Joints that cannot be seen are missing.
+public struct Body: Codable, Equatable, Sendable {
+    public var box: Box
+    public var joints: [Joint: Point]
+
+    public init(box: Box, joints: [Joint: Point]) {
+        self.box = box
+        self.joints = joints
+    }
+
+    /// The bend at `vertex` in degrees, 180 when straight.
+    func angle(_ first: Joint, _ vertex: Joint, _ second: Joint) -> Double? {
+        guard let a = joints[first], let v = joints[vertex], let b = joints[second] else { return nil }
+        let toA = atan2(a.y - v.y, (a.x - v.x) * photoWidthToHeight)
+        let toB = atan2(b.y - v.y, (b.x - v.x) * photoWidthToHeight)
+        let degrees = abs(toA - toB) * 180 / .pi
+        return degrees > 180 ? 360 - degrees : degrees
+    }
+
+    /// How far the face is turned, in degrees. 0 faces the camera, positive faces the
+    /// photo's right edge. Nil when the face cannot be seen.
+    var faceTurn: Double? {
+        guard let nose = joints[.nose] else { return nil }
+        switch (joints[.leftEar], joints[.rightEar]) {
+        case let (left?, right?):
+            // On a round head the nose sticks out slightly further than the ears.
+            let halfWidth = abs(left.x - right.x) / 2
+            let offset = nose.x - (left.x + right.x) / 2
+            return atan2(offset, halfWidth * 1.1) * 180 / .pi
+        case let (ear?, nil), let (nil, ear?):
+            return nose.x > ear.x ? 60 : -60
+        case (nil, nil):
+            return nil
+        }
+    }
+}
+
+/// A named body position to copy, kept where it stood in its own photo.
+public struct Pose: Codable, Equatable, Identifiable, Sendable {
+    public var id: String
+    public var name: String
+    public var body: Body
+
+    public init(id: String, name: String, body: Body) {
+        self.id = id
+        self.name = name
+        self.body = body
+    }
+}
