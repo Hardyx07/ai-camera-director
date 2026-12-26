@@ -32,7 +32,7 @@ final class CameraModel {
             let range = try await service.start()
             if range != zoomRange {
                 zoomRange = range
-                log.add("Zoom \(range.minimum)x to \(range.maximum)x")
+                log.add("Zoom \(range.minimum)x to \(range.maximum)x, sees \(Int(range.widestView))° at its widest")
             }
         } catch {
             isReady = false
@@ -50,6 +50,10 @@ final class CameraModel {
         zoom = zoomRange.clamp(newZoom)
         service.setZoom(zoom, animated: animated)
     }
+
+    func setExposure(_ bias: Double) { service.setExposure(bias) }
+
+    func settle() async { await service.settle() }
 
     func takePhoto() async {
         show("Taking photo")
@@ -106,8 +110,8 @@ final class CameraModel {
         case .failed(let error):
             isReady = false
             report("Camera", error)
-        case .zoomFailed(let error):
-            report("Zoom", error)
+        case .settingFailed(let error):
+            report("Camera setting", error)
         }
     }
 

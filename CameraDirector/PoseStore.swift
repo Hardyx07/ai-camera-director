@@ -21,7 +21,9 @@ final class PoseStore {
         }
     }
 
-    func pose(_ id: String) -> Pose? { (recorded + bundled).first { $0.id == id } }
+    var all: [Pose] { recorded + bundled }
+
+    func pose(_ id: String) -> Pose? { all.first { $0.id == id } }
 
     func add(_ body: Figure, named name: String) {
         let base = name.lowercased().split { !$0.isLetter && !$0.isNumber }.joined(separator: "-")

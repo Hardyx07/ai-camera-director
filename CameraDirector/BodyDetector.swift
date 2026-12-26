@@ -38,6 +38,18 @@ enum BodyDetector {
         }
     }
 
+    /// Every head whose face might be recognised. Two methods, because each misses some.
+    static func heads(in picture: CGImage) throws -> [Box] {
+        let handler = VNImageRequestHandler(cgImage: picture, orientation: .up)
+        let faces = VNDetectFaceRectanglesRequest()
+        try handler.perform([faces])
+        // Face rectangles stop at the forehead and chin.
+        let found = (faces.results ?? []).map {
+            Box($0.boundingBox.insetBy(dx: -$0.boundingBox.width * 0.25, dy: -$0.boundingBox.height * 0.25))
+        }
+        return try found + bodies(with: handler).compactMap(\.head)
+    }
+
     private static let names: [BodyJoint: VNHumanBodyPoseObservation.JointName] = [
         .nose: .nose, .leftEye: .leftEye, .rightEye: .rightEye, .leftEar: .leftEar, .rightEar: .rightEar,
         .neck: .neck, .leftShoulder: .leftShoulder, .rightShoulder: .rightShoulder,

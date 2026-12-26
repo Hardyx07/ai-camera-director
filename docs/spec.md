@@ -26,6 +26,10 @@ Camera -> Scan -> 3 cards -> Guide -> Auto-capture -> Result
   crop. Otherwise 1x.
 - Blur every detected face on the phone before upload. Free-tier content can be
   used by Google to improve its products, and Gemini only needs body positions.
+  Faces are found by face detection and by body joints, because each misses some.
+  If that step fails, nothing is uploaded. The debug screen shows the last upload.
+- Google is asked not to store the request (`store: false`). The names of recorded
+  poses are sent with it, so they should not be people's names.
 - Resize to about 1024px JPEG. One Gemini request per scan.
 - Model name in config, default `gemini-3.5-flash-lite`. Use structured JSON
   output and the lowest thinking level, to stay inside the timeout.
@@ -33,6 +37,9 @@ Camera -> Scan -> 3 cards -> Guide -> Auto-capture -> Result
   in the repo, the build, or a log.
 - On timeout (8s), quota error, no key or no internet: show 3 built-in shots.
   They use a centred frame and skip Aim, because they cannot know the scene.
+  Built-in shots also fill the gaps when fewer than 3 of Gemini's plans are usable.
+- Aim works until the app goes to the background, where turning is not followed. The
+  cards then close, and a new scan is needed.
 
 ## Shot plan (JSON)
 
@@ -47,7 +54,11 @@ Boxes are `[ymin, xmin, ymax, xmax]`, 0-1000. Validate everything.
 
 `frameBox` must have the photo's shape. The scan has that same shape, so its
 height and width spans must be equal. The app sets the zoom from that span; the
-holder never has to.
+holder never has to. The smallest span is 400, which is 1.25x on the iPhone 14.
+
+Small mistakes are repaired: a frame gets the photo's shape, and tilt, exposure and
+titles are cut to their limits. A plan with an unusable box is dropped. A pose that
+would reach outside the photo is dropped from its plan.
 
 Cards show the cropped scan with the pose outline drawn on top. Never generate
 images.
@@ -131,8 +142,6 @@ replay through the engine in tests, with no pictures of anyone.
 
 - Free Gemini scans per day: check in AI Studio before milestone 4. Google does
   not publish the number for this model.
-- Smallest useful `frameBox`: on the iPhone 14, a span under 500 is tighter than
-  1x and loses detail to digital zoom. Pick a minimum in milestone 4.
 - Aim after the holder walks: CoreMotion measures turning, not walking, so the
   framing drifts for nearby backgrounds. Judge in milestone 2 if it matters.
 

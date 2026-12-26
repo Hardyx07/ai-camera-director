@@ -101,9 +101,22 @@ jobs:
           xcrun simctl io "$DEVICE" screenshot launch.png
           xcrun simctl spawn "$DEVICE" launchctl list | grep "$app"
 
+          # The same app with sample cards on screen.
+          xcrun simctl launch --terminate-running-process "$DEVICE" "$app" -sampleCards
+          sleep 6
+          xcrun simctl io "$DEVICE" screenshot cards.png
+          xcrun simctl spawn "$DEVICE" launchctl list | grep "$app"
+
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           path: launch.png
+          archive: false
+          retention-days: 3
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          path: cards.png
           archive: false
           retention-days: 3

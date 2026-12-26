@@ -21,7 +21,7 @@ enum CameraEvent: Sendable {
     /// `reason` is an `AVCaptureSession.InterruptionReason` raw value, or nil if the app stopped it.
     case paused(reason: Int?)
     case failed(Error)
-    case zoomFailed(Error)
+    case settingFailed(Error)
 }
 
 /// Owns the capture session. Everything below `queue` is only touched on it.
@@ -86,6 +86,31 @@ final class CameraService: NSObject, @unchecked Sendable {
         }
     }
 
+    /// 0 is normal, -1 is half as bright, 1 is twice as bright.
+    func setExposure(_ bias: Double) {
+        queue.async {
+            self.change { device in
+                let limits = device.minExposureTargetBias...device.maxExposureTargetBias
+                device.setExposureTargetBias(min(max(Float(bias), limits.lowerBound), limits.upperBound))
+            }
+        }
+    }
+
+    /// Waits until a lens change shows and the light has adjusted, for a second at most.
+    func settle() async {
+        try? await Task.sleep(for: .milliseconds(300))
+        for _ in 0..<7 {
+            let isAdjusting = await withCheckedContinuation { continuation in
+                queue.async {
+                    let device = self.camera?.device
+                    continuation.resume(returning: device?.isAdjustingExposure == true || device?.isAdjustingFocus == true)
+                }
+            }
+            guard isAdjusting else { return }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
     /// Takes one full-quality photo and returns its encoded file data.
     func capturePhoto() async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
@@ -113,16 +138,23 @@ final class CameraService: NSObject, @unchecked Sendable {
     private func applyZoom(animated: Bool) {
         guard let camera else { return }
         let factor = camera.zoomRange.factor(for: zoom)
-        do {
-            try camera.device.lockForConfiguration()
-            defer { camera.device.unlockForConfiguration() }
+        change { device in
             if animated {
-                camera.device.ramp(toVideoZoomFactor: factor, withRate: 6)
+                device.ramp(toVideoZoomFactor: factor, withRate: 6)
             } else {
-                camera.device.videoZoomFactor = factor
+                device.videoZoomFactor = factor
             }
+        }
+    }
+
+    private func change(_ setting: (AVCaptureDevice) -> Void) {
+        guard let device = camera?.device else { return }
+        do {
+            try device.lockForConfiguration()
+            defer { device.unlockForConfiguration() }
+            setting(device)
         } catch {
-            eventSink.yield(.zoomFailed(error))
+            eventSink.yield(.settingFailed(error))
         }
     }
 
@@ -157,7 +189,12 @@ final class CameraService: NSObject, @unchecked Sendable {
 
         let range = ZoomRange(
             mainLensFactor: Self.mainLensFactor(of: device),
-            maximumFactor: format.videoMaxZoomFactor
+            maximumFactor: format.videoMaxZoomFactor,
+            // Straightening the wide lens trims its edges.
+            widestView: Double(
+                device.isGeometricDistortionCorrectionEnabled
+                    ? format.geometricDistortionCorrectedVideoFieldOfView : format.videoFieldOfView
+            )
         )
         return (device, range)
     }

@@ -10,7 +10,7 @@ the words in `GLOSSARY.md` for names in code and text.
 - **There is no Mac or local Swift.** Pushing runs the engine's tests and builds the app on
   GitHub (`.github/workflows/build.yml`). That is the only compile check.
 - Before giving the user a build, run `gh workflow run build.yml --ref <branch>` and look at
-  the `launch.png` it uploads. It shows launch crashes and layout mistakes.
+  the `launch.png` and `cards.png` it uploads. They show launch crashes and layout mistakes.
 - Guidance rules belong in `GuidanceEngine/`, with a test. Thresholds belong in
   `shared/rules.json` and wording in `shared/instructions.json`.
 - Avoid type names Apple uses. Clashes in the engine package cannot be worked around,

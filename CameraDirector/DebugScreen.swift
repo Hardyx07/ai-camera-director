@@ -10,6 +10,12 @@ struct DebugScreen: View {
         NavigationStack {
             List {
                 Section {
+                    NavigationLink("Gemini key") { KeyScreen() }
+                    if let upload = director.finder.lastUpload.flatMap({ UIImage(data: $0) }) {
+                        NavigationLink("What Gemini saw") {
+                            Image(uiImage: upload).resizable().scaledToFit().navigationTitle("What Gemini saw")
+                        }
+                    }
                     NavigationLink("Log") { LogScreen() }
                     NavigationLink("Thresholds") { RulesScreen(store: director.rules) }
                     if let recordingFile {

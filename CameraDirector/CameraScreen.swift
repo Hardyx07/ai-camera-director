@@ -7,9 +7,12 @@ struct CameraScreen: View {
     @Environment(\.scenePhase) private var scenePhase
 
     private enum Sheet: Identifiable {
-        case shots, debug
+        case shots, debug, key
         var id: Self { self }
     }
+
+    /// What to show once a full screen has gone. Two cannot change places directly.
+    @State private var next: (() -> Void)?
 
     private var camera: CameraModel { director.camera }
 
@@ -21,7 +24,11 @@ struct CameraScreen: View {
                 .gesture(pinch)
                 .overlay { outline }
                 .overlay(alignment: .bottom) { zoomControl }
-                .overlay(alignment: .topTrailing) { debugButton }
+                .overlay(alignment: .topLeading) { cornerButton("Shots") { sheet = .shots } }
+                .overlay(alignment: .topTrailing) {
+                    cornerButton("Build \(AppLog.build)") { sheet = .debug }
+                        .accessibilityHint("Opens debug tools")
+                }
 
             Text(director.line)
                 .font(director.mode == .free ? .headline : .largeTitle.bold())
@@ -48,10 +55,32 @@ struct CameraScreen: View {
             switch sheet {
             case .shots: ShotsScreen(director: director)
             case .debug: DebugScreen(director: director)
+            case .key:
+                NavigationStack {
+                    KeyScreen().toolbar { Button("Close") { self.sheet = nil } }
+                }
             }
         }
         .sheet(item: $director.draft) { PoseDraftScreen(draft: $0, director: director) }
-        .fullScreenCover(item: $director.result) { ResultScreen(result: $0, director: director) }
+        .fullScreenCover(item: $director.result, onDismiss: showNext) { result in
+            ResultScreen(result: result, director: director) { next = { director.showCards() } }
+        }
+        .fullScreenCover(item: $director.cards, onDismiss: showNext) { set in
+            CardsScreen(set: set, director: director) {
+                next = { sheet = .key }
+                director.cards = nil
+            }
+        }
+        #if DEBUG
+        .task {
+            if ProcessInfo.processInfo.arguments.contains("-sampleCards") { await director.showSampleCards() }
+        }
+        #endif
+    }
+
+    private func showNext() {
+        next?()
+        next = nil
     }
 
     @ViewBuilder private var outline: some View {
@@ -62,7 +91,7 @@ struct CameraScreen: View {
             }
         case .recordingPose:
             if let body = director.liveBody { FigureOutline(figure: body) }
-        case .free, .readingPose:
+        case .free, .scanning, .readingPose:
             EmptyView()
         }
     }
@@ -74,14 +103,13 @@ struct CameraScreen: View {
         }
     }
 
-    @ViewBuilder private var debugButton: some View {
+    @ViewBuilder private func cornerButton(_ title: String, action: @escaping () -> Void) -> some View {
         if director.mode == .free {
-            Button("Build \(AppLog.build)") { sheet = .debug }
+            Button(title, action: action)
                 .font(.footnote)
                 .frame(minWidth: 64, minHeight: 44)
                 .background(.black.opacity(0.4), in: .capsule)
                 .padding(8)
-                .accessibilityHint("Opens debug tools")
         }
     }
 
@@ -117,7 +145,9 @@ struct CameraScreen: View {
             Group {
                 switch director.mode {
                 case .free:
-                    Button("Shots") { sheet = .shots }.disabled(!camera.isReady)
+                    Button("Scan") { director.startScan() }.disabled(!camera.isReady)
+                case .scanning:
+                    ProgressView()
                 case .recordingPose:
                     Button(director.usesTimer ? "5s timer" : "No timer") { director.usesTimer.toggle() }
                 case .guiding, .capturing, .readingPose:

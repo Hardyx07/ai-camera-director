@@ -33,6 +33,7 @@ struct ShotsScreen: View {
                     Text("Guides the phone a little right and up from where it points now.")
                 }
             }
+            .disabled(!director.camera.isReady)
             .navigationTitle("Shots")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Close") { dismiss() } }

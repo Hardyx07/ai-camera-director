@@ -4,6 +4,8 @@ import SwiftUI
 struct ResultScreen: View {
     let result: ShotResult
     let director: Director
+    /// Asks for the cards once this screen has gone.
+    let showCards: () -> Void
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -14,11 +16,20 @@ struct ResultScreen: View {
                 .accessibilityLabel("Your photo")
             Text(result.message).font(.headline)
             HStack(spacing: 16) {
-                Button("Again") {
-                    dismiss()
-                    director.beginAgain()
+                if director.attempt != nil {
+                    Button("Again") {
+                        dismiss()
+                        director.beginAgain()
+                    }
+                    .buttonStyle(.bordered)
                 }
-                .buttonStyle(.bordered)
+                if director.chosenFrom != nil {
+                    Button("Other shots") {
+                        showCards()
+                        dismiss()
+                    }
+                    .buttonStyle(.bordered)
+                }
                 Button("Done") { dismiss() }
                     .buttonStyle(.borderedProminent)
             }
@@ -49,7 +60,7 @@ struct PoseDraftScreen: View {
                 TextField("Pose name", text: $name)
                     .textFieldStyle(.roundedBorder)
                     .submitLabel(.done)
-                Text("Only the figure is saved, not the photo.")
+                Text("Only the figure is saved, not the photo. Scans send the name to Gemini.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
