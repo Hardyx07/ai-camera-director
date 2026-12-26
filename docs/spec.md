@@ -1,0 +1,133 @@
+# AI Camera Director: spec
+
+Agreed on 2026-12-26. Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md).
+
+## Goal
+
+A personal iPhone app, not for the App Store. It suggests 3 shots for a scene,
+guides people with one short text line, then takes the photo. Zero running cost.
+
+## Rules
+
+- Swift, SwiftUI, AVFoundation, Vision, CoreMotion
+- No third-party packages, server, login, voice or ARKit
+- iOS 17+, portrait only. Test device: iPhone 14 on iOS 27.2.1 (0.5x and 1x lenses)
+- One instruction at a time, max 4 words (excluding "Tell them:")
+- The manual shutter always works
+- No Mac: GitHub Actions builds the app. See [ADR 0001](adr/0001-native-app-built-in-the-cloud.md)
+
+## Flow
+
+Camera -> Scan -> 3 cards -> Guide -> Auto-capture -> Result
+
+## Scan
+
+- Back camera only. Scan at 0.5x if available, so there is room to choose a
+  crop. Otherwise 1x.
+- Blur every detected face on the phone before upload. Free-tier content can be
+  used by Google to improve its products, and Gemini only needs body positions.
+- Resize to about 1024px JPEG. One Gemini request per scan.
+- Model name in config, default `gemini-3.5-flash-lite`. Use structured JSON
+  output and the lowest thinking level, to stay inside the timeout.
+- The API key is typed into the app once and stored in the Keychain. It is never
+  in the repo, the build, or a log.
+- On timeout (8s), quota error, no key or no internet: show 3 built-in shots.
+  They use a centred frame and skip Aim, because they cannot know the scene.
+
+## Shot plan (JSON)
+
+- `title` (max 4 words)
+- `frameBox`: crop of the scan that becomes the photo
+- `subjectBox`: the subject's place inside the final photo, or null
+- `poseId`: must exist in `poses.json`, or null. Requires a `subjectBox`.
+- `phonePitch` (degrees), used only when there is a `subjectBox`
+- `exposureBias` (-1 to 1)
+
+Boxes are `[ymin, xmin, ymax, xmax]`, 0-1000. Validate everything.
+
+`frameBox` must have the photo's shape. The scan has that same shape, so its
+height and width spans must be equal. The app sets the zoom from that span; the
+holder never has to.
+
+Cards show the cropped scan with the pose outline drawn on top. Never generate
+images.
+
+## Guidance engine
+
+Pure Swift module with no camera code and no Apple-only frameworks, so its tests
+run on Windows. Input: observations and a shot plan. Output: one instruction. No
+AI calls here.
+
+Check in this order:
+
+1. **Aim**: CoreMotion rotation since the scan vs the `frameBox` centre
+2. Distance: the subject's height vs `subjectBox`
+3. Position: the subject's centre vs `subjectBox`
+4. Phone height: pitch plus the subject's vertical position
+5. Pose: joint angles vs the template
+6. Face direction: vs the direction stored with the pose in `poses.json`
+7. "Hold still"
+
+**Only one check controls tilt.** With a `subjectBox`, `phonePitch` sets the tilt
+in check 4 and Aim checks only the sideways turn. Without one, Aim controls both
+and `phonePitch` is ignored. Otherwise the two could contradict each other
+forever.
+
+- No `subjectBox`: skip 2-6.
+- `subjectBox` but nobody visible: "Tell them: step in".
+- No `poseId`: skip 5 and 6.
+- Several people visible: guide only the one who best matches `subjectBox`.
+- Pose: accept the template or its mirror image, whichever is closer.
+
+Avoid flicker: a change must last 0.4s, each line shows at least 1s, and enter
+and exit tolerances are separate. After 20s, relax the tolerances. All thresholds
+live in `rules.json`, and the debug screen can change them without a new build.
+
+## Who gets the text
+
+- Back camera: phone moves address the **holder** ("Step back"). Subject cues
+  start with "Tell them:".
+- Moving the subject: use arrows, never left/right.
+- Moving a limb: never say left/right. Highlight the limb on screen.
+- Front camera: address the user, large text, mirrored preview. No scan; offer
+  built-in close-up and half-body shots.
+
+## Capture
+
+- Photo preset, quality prioritised
+- When all checks pass for 0.6s, take 3 photos. Pick the best by sharpness and
+  Vision face quality. Save to Photos.
+
+## Shared files (Android will reuse these)
+
+`shared/`: `prompt.md`, `shot.schema.json`, `poses.json`, `instructions.json`,
+`rules.json`, `fixtures/`
+
+## Milestones
+
+0. Prove the route: preview and shutter, built by GitHub, opened on the iPhone
+1. Camera, zoom, manual shutter, save to Photos
+2. Guidance engine with one hardcoded shot and one made-up pose, plus unit tests
+3. Debug screen: photograph a real pose, extract joints with Vision, save to
+   `poses.json`. Collect 12 poses.
+4. Gemini scan, cards, offline fallback
+5. Auto-capture and result screen
+6. Front camera
+7. Reference photo: extract its pose and framing on the device
+
+One milestone at a time. Stop for a real-device test after each. The simulator
+has no real camera, so test the engine with fixtures and add a debug mode that
+replays a recorded video.
+
+## Settle by testing
+
+- Free Gemini scans per day: check in AI Studio before milestone 4. Google does
+  not publish the number for this model.
+- Smallest useful `frameBox`: on the iPhone 14, a span under 500 is tighter than
+  1x and loses detail to digital zoom. Pick a minimum in milestone 4.
+- Aim after the holder walks: CoreMotion measures turning, not walking, so the
+  framing drifts for nearby backgrounds. Judge in milestone 2 if it matters.
+
+## Not now
+
+Android, group shots, tripod mode, video, filters, editing, accounts

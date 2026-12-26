@@ -1,0 +1,15 @@
+# Secrets
+Secrets.xcconfig
+*.env
+.env*
+
+# Builds
+build/
+.build/
+DerivedData/
+*.ipa
+xcuserdata/
+
+# Local
+.DS_Store
+.claude/settings.local.json
