@@ -1,0 +1,58 @@
+import GuidanceEngine
+import SwiftUI
+
+/// Pick a shot to be guided into.
+struct ShotsScreen: View {
+    let director: Director
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Shots") {
+                    ForEach(director.builtInShots, id: \.title) { shot in
+                        row(shot, pose: shot.poseId.flatMap(director.poses.pose)) { director.begin(shot) }
+                    }
+                }
+                Section {
+                    ForEach(director.poses.recorded) { pose in
+                        row(ShotPlan(title: pose.name, subjectBox: pose.body.box), pose: pose) {
+                            director.begin(copying: pose)
+                        }
+                    }
+                } header: {
+                    Text("Your poses")
+                } footer: {
+                    if director.poses.recorded.isEmpty { Text("Record poses from the Build button.") }
+                }
+                Section {
+                    Button("Aim test") { choose { director.beginAimTest() } }
+                } header: {
+                    Text("Tests")
+                } footer: {
+                    Text("Guides the phone a little right and up from where it points now.")
+                }
+            }
+            .navigationTitle("Shots")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Close") { dismiss() } }
+        }
+    }
+
+    private func row(_ shot: ShotPlan, pose: Pose?, begin: @escaping () -> Void) -> some View {
+        Button { choose(begin) } label: {
+            HStack(spacing: 14) {
+                ShotOutline(shot: shot, pose: pose)
+                    .frame(width: 48, height: 64)
+                    .background(.black, in: .rect(cornerRadius: 6))
+                Text(shot.title)
+            }
+        }
+        .foregroundStyle(.primary)
+    }
+
+    private func choose(_ begin: () -> Void) {
+        dismiss()
+        begin()
+    }
+}

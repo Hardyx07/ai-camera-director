@@ -13,8 +13,14 @@ final class CameraModel {
 
     var session: AVCaptureSession { service.session }
 
-    private let service = CameraService()
+    let bodies: BodyTracker
+    private let service: CameraService
     private let log = AppLog.shared
+
+    init() {
+        bodies = BodyTracker()
+        service = CameraService(tracker: bodies)
+    }
 
     /// Follows the camera until the calling task is cancelled.
     func followCamera() async {
@@ -30,7 +36,7 @@ final class CameraModel {
             }
         } catch {
             isReady = false
-            fail("Camera", error)
+            report("Camera", error)
         }
     }
 
@@ -51,15 +57,40 @@ final class CameraModel {
         do {
             let data = try await service.capturePhoto()
             let photo = UIImage(data: data)
-            lastPhoto = await photo?.byPreparingThumbnail(ofSize: CGSize(width: 240, height: 320))
+            await showThumbnail(of: photo)
             try await PhotoLibrary.save(data)
 
             let width = Int((photo?.size.width ?? 0) * (photo?.scale ?? 1))
             let height = Int((photo?.size.height ?? 0) * (photo?.scale ?? 1))
             show("Saved to Photos, \(width) x \(height)")
         } catch {
-            fail("Photo", error)
+            report("Photo", error)
         }
+    }
+
+    /// Takes several photos in a row for choosing from. Does not save them.
+    func takeBurst(of count: Int) async throws -> [Data] {
+        log.add("Taking \(count) photos at \(zoom)x")
+        return try await withThrowingTaskGroup(of: Data.self) { group in
+            for _ in 0..<count { group.addTask { [service] in try await service.capturePhoto() } }
+            var photos: [Data] = []
+            var failure: Error?
+            while let result = await group.nextResult() {
+                switch result {
+                case .success(let photo): photos.append(photo)
+                case .failure(let error): failure = error
+                }
+            }
+            // One good photo is enough.
+            if photos.isEmpty { throw failure ?? CameraError.noPhotoData }
+            return photos
+        }
+    }
+
+    func capturePhoto() async throws -> Data { try await service.capturePhoto() }
+
+    func showThumbnail(of photo: UIImage?) async {
+        lastPhoto = await photo?.byPreparingThumbnail(ofSize: CGSize(width: 240, height: 320))
     }
 
     private func handle(_ event: CameraEvent) {
@@ -74,9 +105,9 @@ final class CameraModel {
             log.add("Camera paused, reason \(reason.map(String.init) ?? "app stopped it")")
         case .failed(let error):
             isReady = false
-            fail("Camera", error)
+            report("Camera", error)
         case .zoomFailed(let error):
-            fail("Zoom", error)
+            report("Zoom", error)
         }
     }
 
@@ -85,7 +116,7 @@ final class CameraModel {
         log.add(text)
     }
 
-    private func fail(_ step: String, _ error: Error) {
+    func report(_ step: String, _ error: Error) {
         message = error.localizedDescription
         log.add("\(step) failed: \(error.localizedDescription) [\(error as NSError)]")
     }

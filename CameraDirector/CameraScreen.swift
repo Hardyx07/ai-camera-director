@@ -1,26 +1,32 @@
 import SwiftUI
 
 struct CameraScreen: View {
-    @State private var camera = CameraModel()
-    @State private var isShowingLog = false
+    @State private var director = Director()
+    @State private var sheet: Sheet?
     @GestureState private var zoomAtPinchStart: Double?
     @Environment(\.scenePhase) private var scenePhase
 
+    private enum Sheet: Identifiable {
+        case shots, debug
+        var id: Self { self }
+    }
+
+    private var camera: CameraModel { director.camera }
+
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 16) {
             CameraPreview(session: camera.session)
                 .aspectRatio(3 / 4, contentMode: .fit)
                 .contentShape(.rect)
                 .gesture(pinch)
-                .overlay(alignment: .bottom) {
-                    if let range = camera.zoomRange {
-                        ZoomControl(zoom: camera.zoom, range: range) { camera.setZoom($0, animated: true) }
-                            .padding(.bottom, 12)
-                    }
-                }
+                .overlay { outline }
+                .overlay(alignment: .bottom) { zoomControl }
+                .overlay(alignment: .topTrailing) { debugButton }
 
-            Text(camera.message)
-                .font(.headline)
+            Text(director.line)
+                .font(director.mode == .free ? .headline : .largeTitle.bold())
+                .lineLimit(2)
+                .minimumScaleFactor(0.6)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal)
 
@@ -32,14 +38,53 @@ struct CameraScreen: View {
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
         .task { await camera.followCamera() }
+        .task { await director.followBodies() }
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
-            case .active: Task { await camera.start() }
-            case .background: camera.stop()
+            case .active: Task { await director.activate() }
+            case .background: director.deactivate()
             default: break
             }
         }
-        .sheet(isPresented: $isShowingLog) { LogScreen() }
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .shots: ShotsScreen(director: director)
+            case .debug: DebugScreen(director: director)
+            }
+        }
+        .sheet(item: $director.draft) { PoseDraftScreen(draft: $0, director: director) }
+        .fullScreenCover(item: $director.result) { ResultScreen(result: $0, director: director) }
+    }
+
+    @ViewBuilder private var outline: some View {
+        switch director.mode {
+        case .guiding, .capturing:
+            if let attempt = director.attempt {
+                ShotOutline(shot: attempt.shot, pose: attempt.pose, guidance: director.guidance)
+            }
+        case .recordingPose:
+            if let body = director.liveBody { FigureOutline(figure: body) }
+        case .free, .readingPose:
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder private var zoomControl: some View {
+        if director.mode == .free, let range = camera.zoomRange {
+            ZoomControl(zoom: camera.zoom, range: range) { camera.setZoom($0, animated: true) }
+                .padding(.bottom, 12)
+        }
+    }
+
+    @ViewBuilder private var debugButton: some View {
+        if director.mode == .free {
+            Button("Build \(AppLog.build)") { sheet = .debug }
+                .font(.footnote)
+                .frame(minWidth: 64, minHeight: 44)
+                .background(.black.opacity(0.4), in: .capsule)
+                .padding(8)
+                .accessibilityHint("Opens debug tools")
+        }
     }
 
     private var pinch: some Gesture {
@@ -52,10 +97,13 @@ struct CameraScreen: View {
 
     private var controls: some View {
         HStack {
-            lastPhoto.frame(maxWidth: .infinity)
+            Group {
+                if director.mode == .free { lastPhoto } else { Button("Cancel") { director.cancel() } }
+            }
+            .frame(maxWidth: .infinity, minHeight: 64)
 
             Button {
-                Task { await camera.takePhoto() }
+                Task { await director.shutter() }
             } label: {
                 Circle()
                     .fill(.white)
@@ -65,13 +113,21 @@ struct CameraScreen: View {
             }
             .disabled(!camera.isReady)
             .opacity(camera.isReady ? 1 : 0.4)
-            .accessibilityLabel("Take photo")
+            .accessibilityLabel(director.mode == .recordingPose ? "Record pose" : "Take photo")
 
-            Button("Build \(AppLog.build)") { isShowingLog = true }
-                .font(.footnote)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .accessibilityHint("Shows the log")
+            Group {
+                switch director.mode {
+                case .free:
+                    Button("Shots") { sheet = .shots }.disabled(!camera.isReady)
+                case .recordingPose:
+                    Button(director.usesTimer ? "5s timer" : "No timer") { director.usesTimer.toggle() }
+                case .guiding, .capturing, .readingPose:
+                    Color.clear
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 64)
         }
+        .font(.headline)
         .padding(.bottom, 24)
     }
 
@@ -83,27 +139,6 @@ struct CameraScreen: View {
                 .frame(width: 48, height: 64)
                 .clipShape(.rect(cornerRadius: 8))
                 .accessibilityLabel("Last photo")
-        } else {
-            Color.clear.frame(width: 48, height: 64)
-        }
-    }
-}
-
-struct LogScreen: View {
-    private let log = AppLog.shared
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                Text(log.text)
-                    .font(.caption.monospaced())
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding()
-            }
-            .navigationTitle("Log")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ShareLink(item: log.text) }
         }
     }
 }

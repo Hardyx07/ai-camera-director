@@ -34,12 +34,15 @@ final class CameraService: NSObject, @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "camera.session")
     private let output = AVCapturePhotoOutput()
+    private let frames = AVCaptureVideoDataOutput()
+    private let tracker: BodyTracker
     private var camera: (device: AVCaptureDevice, zoomRange: ZoomRange)?
     private var zoom = 1.0
     private var shouldRun = false
     private var pending: [Int64: CheckedContinuation<Data, Error>] = [:]
 
-    override init() {
+    init(tracker: BodyTracker) {
+        self.tracker = tracker
         (events, eventSink) = AsyncStream.makeStream()
         super.init()
     }
@@ -129,12 +132,14 @@ final class CameraService: NSObject, @unchecked Sendable {
 
         session.beginConfiguration()
         session.sessionPreset = .photo
-        guard session.canAddInput(input), session.canAddOutput(output) else {
+        guard session.canAddInput(input), session.canAddOutput(output), session.canAddOutput(frames) else {
             session.commitConfiguration()
             throw CameraError.unavailable
         }
         session.addInput(input)
         session.addOutput(output)
+        session.addOutput(frames)
+        frames.setSampleBufferDelegate(tracker, queue: tracker.queue)
         output.maxPhotoQualityPrioritization = .quality
         session.commitConfiguration()
 

@@ -49,6 +49,7 @@ jobs:
         run: |
           app=Payload/CameraDirector.app
           unzip -tq "$IPA"
+          for file in shared/*.json; do test -f "$app/$(basename "$file")"; done
           test "$(lipo -archs "$app/CameraDirector")" = arm64
           for key in CFBundleIdentifier CFBundleVersion MinimumOSVersion \
                      NSCameraUsageDescription NSPhotoLibraryAddUsageDescription; do
