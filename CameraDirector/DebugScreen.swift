@@ -39,7 +39,7 @@ struct DebugScreen: View {
     }
 
     private func writeRecording() -> URL? {
-        guard let recording = director.recording, !recording.observations.isEmpty else { return nil }
+        guard let recording = director.recording, !recording.readings.isEmpty else { return nil }
         let file = URL.temporaryDirectory.appending(path: "guided-shot.json")
         do {
             try JSONEncoder().encode(recording).write(to: file, options: .atomic)

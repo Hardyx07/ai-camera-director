@@ -22,29 +22,29 @@ public enum Limb: String, Codable, CaseIterable, Sendable {
 }
 
 /// One person as seen in the photo area. Joints that cannot be seen are missing.
-public struct Body: Codable, Equatable, Sendable {
+public struct Figure: Codable, Equatable, Sendable {
     public var box: Box
-    public var joints: [Joint: Point]
+    public var joints: [Joint: PhotoPoint]
 
-    public init(box: Box, joints: [Joint: Point]) {
+    public init(box: Box, joints: [Joint: PhotoPoint]) {
         self.box = box
         self.joints = joints
     }
 
     /// The same body moved and resized to stand in `target`, keeping its shape.
-    public func placed(in target: Box) -> Body {
+    public func placed(in target: Box) -> Figure {
         let scale = target.isCutOff ? target.width / box.width : target.height / box.height
         // A cut-off body lines up at the head, because its feet are outside the photo.
         let top = target.isCutOff ? target.top : target.center.y - box.height * scale / 2
-        func move(_ point: Point) -> Point {
-            Point(
+        func move(_ point: PhotoPoint) -> PhotoPoint {
+            PhotoPoint(
                 x: target.center.x + (point.x - box.center.x) * scale,
                 y: top + (point.y - box.top) * scale
             )
         }
-        let topLeft = move(Point(x: box.left, y: box.top))
-        let bottomRight = move(Point(x: box.right, y: box.bottom))
-        return Body(
+        let topLeft = move(PhotoPoint(x: box.left, y: box.top))
+        let bottomRight = move(PhotoPoint(x: box.right, y: box.bottom))
+        return Figure(
             box: Box(top: topLeft.y, left: topLeft.x, bottom: bottomRight.y, right: bottomRight.x),
             joints: joints.mapValues(move)
         )
@@ -81,9 +81,9 @@ public struct Body: Codable, Equatable, Sendable {
 public struct Pose: Codable, Equatable, Identifiable, Sendable {
     public var id: String
     public var name: String
-    public var body: Body
+    public var body: Figure
 
-    public init(id: String, name: String, body: Body) {
+    public init(id: String, name: String, body: Figure) {
         self.id = id
         self.name = name
         self.body = body

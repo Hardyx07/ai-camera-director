@@ -5,7 +5,7 @@ import Vision
 struct Sighting: Sendable {
     /// Seconds on the camera's clock.
     let time: Double
-    let bodies: [Body]
+    let bodies: [Figure]
 }
 
 /// Watches the live picture for people. Only the newest sighting is kept.

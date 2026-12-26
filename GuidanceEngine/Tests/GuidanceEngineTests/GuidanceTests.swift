@@ -82,7 +82,7 @@ private let wideScan = ScanView(pitch: 10, horizontalFieldOfView: 90, verticalFi
 
     @Test func ignoresOtherPeople() throws {
         var attempt = try Attempt()
-        let passerBy = Body.standing(in: Box(top: 300, left: 20, bottom: 700, right: 170))
+        let passerBy = Figure.standing(in: Box(top: 300, left: 20, bottom: 700, right: 170))
         let shown = attempt.hold(passerBy, .standing())
         #expect(shown.cues == [.holdStill])
         #expect(shown.last?.subject == .standing())
@@ -113,14 +113,14 @@ private let wideScan = ScanView(pitch: 10, horizontalFieldOfView: 90, verticalFi
 
     @Test func ignoresJointsThatCannotBeSeen() throws {
         var attempt = try Attempt(pose: .standing().leftArmUp)
-        var body = Body.standing()
+        var body = Figure.standing()
         for limb in [Limb.leftArm, .rightArm] { for joint in limb.joints { body.joints[joint] = nil } }
         #expect(attempt.hold(body).cue == .holdStill)
     }
 
     @Test func fixesTheFaceLast() throws {
-        let towardsLeft: [Joint: Point] = [.nose: Point(x: 470, y: 156)]
-        let towardsRight: [Joint: Point] = [.nose: Point(x: 530, y: 156)]
+        let towardsLeft: [Joint: PhotoPoint] = [.nose: PhotoPoint(x: 470, y: 156)]
+        let towardsRight: [Joint: PhotoPoint] = [.nose: PhotoPoint(x: 530, y: 156)]
         var facing = try Attempt(pose: .standing())
         #expect(facing.hold(.standing().with(towardsRight)).cue == .faceCamera)
 
@@ -133,26 +133,26 @@ private let wideScan = ScanView(pitch: 10, horizontalFieldOfView: 90, verticalFi
 }
 
 @Suite struct PoseOutline {
-    private let pose = Body(
+    private let pose = Figure(
         box: Box(top: 100, left: 300, bottom: 900, right: 500),
-        joints: [.nose: Point(x: 400, y: 150), .leftAnkle: Point(x: 420, y: 860)]
+        joints: [.nose: PhotoPoint(x: 400, y: 150), .leftAnkle: PhotoPoint(x: 420, y: 860)]
     )
 
     @Test func fillsTheHeightOfAWholeBody() {
         let placed = pose.placed(in: Box(top: 300, left: 600, bottom: 700, right: 800))
         #expect(placed.box == Box(top: 300, left: 650, bottom: 700, right: 750))
-        #expect(placed.joints[.nose] == Point(x: 700, y: 325))
+        #expect(placed.joints[.nose] == PhotoPoint(x: 700, y: 325))
     }
 
     @Test func fillsTheWidthWhenThePhotoCutsTheLegsOff() {
         let placed = pose.placed(in: Box(top: 200, left: 300, bottom: 1000, right: 700))
-        #expect(placed.joints[.nose] == Point(x: 500, y: 300))
-        #expect(placed.joints[.leftAnkle] == Point(x: 540, y: 1720))
+        #expect(placed.joints[.nose] == PhotoPoint(x: 500, y: 300))
+        #expect(placed.joints[.leftAnkle] == PhotoPoint(x: 540, y: 1720))
     }
 }
 
 @Suite struct Steadiness {
-    private let tooFar = Body.standing(in: Box.target.scaled(0.6))
+    private let tooFar = Figure.standing(in: Box.target.scaled(0.6))
 
     @Test func ignoresChangesShorterThanTheDelay() throws {
         var attempt = try Attempt()
@@ -173,7 +173,7 @@ private let wideScan = ScanView(pitch: 10, horizontalFieldOfView: 90, verticalFi
 
     /// Between the exit (12%) and enter (18%) tolerances, whatever was shown stays.
     @Test func usesSeparateEnterAndExitTolerances() throws {
-        let between = Body.standing(in: Box.target.scaled(0.85))
+        let between = Figure.standing(in: Box.target.scaled(0.85))
         var fromGood = try Attempt()
         fromGood.hold(.standing())
         #expect(fromGood.hold(between).cue == .holdStill)
@@ -184,7 +184,7 @@ private let wideScan = ScanView(pitch: 10, horizontalFieldOfView: 90, verticalFi
 
     @Test func relaxesAfterTwentySeconds() throws {
         var attempt = try Attempt()
-        let slightlyFar = Body.standing(in: Box.target.scaled(0.78))
+        let slightlyFar = Figure.standing(in: Box.target.scaled(0.78))
         #expect(attempt.hold(slightlyFar, seconds: 19).cue == .stepCloser)
         // Relaxed exit tolerance is 12% x 1.6 = 19.2%, so 22% off still fails and 17% passes.
         #expect(attempt.hold(slightlyFar, seconds: 3).cue == .stepCloser)

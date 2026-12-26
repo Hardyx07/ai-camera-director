@@ -1,6 +1,6 @@
 import Foundation
 
-/// Turns what the phone senses into one instruction at a time. Feed it observations in
+/// Turns what the phone senses into one instruction at a time. Feed it readings in
 /// time order, and make a new one for each attempt at a shot.
 public struct GuidanceEngine: Sendable {
     private let rules: Rules
@@ -27,15 +27,15 @@ public struct GuidanceEngine: Sendable {
         aim = scan.map { $0.direction(of: shot.frameBox.center) }
     }
 
-    public mutating func update(_ observation: Observation) -> Guidance {
-        let time = observation.time
+    public mutating func update(_ reading: Reading) -> Guidance {
+        let time = reading.time
         let start = startTime ?? time
         startTime = start
         let slack = time - start >= rules.relaxAfter ? rules.relaxFactor : 1
 
-        var subject: Body?
-        if let target = shot.subjectBox { subject = self.subject(among: observation.bodies, near: target) }
-        let correction = self.correction(for: observation, subject: subject, slack: slack)
+        var subject: Figure?
+        if let target = shot.subjectBox { subject = self.subject(among: reading.bodies, near: target) }
+        let correction = self.correction(for: reading, subject: subject, slack: slack)
         passingSince = correction == nil ? passingSince ?? time : nil
 
         let instruction = steady(correction ?? Instruction(.holdStill), at: time)
@@ -73,7 +73,7 @@ public struct GuidanceEngine: Sendable {
 
 private extension GuidanceEngine {
     /// The first thing that is wrong, or nil when the shot is right.
-    mutating func correction(for now: Observation, subject: Body?, slack: Double) -> Instruction? {
+    mutating func correction(for now: Reading, subject: Figure?, slack: Double) -> Instruction? {
         if let aim, fails(.turn, by: now.turn - aim.turn, rules.aim, slack) {
             return Instruction(now.turn > aim.turn ? .turnLeft : .turnRight)
         }
@@ -115,7 +115,7 @@ private extension GuidanceEngine {
         return nil
     }
 
-    mutating func copying(_ pose: Pose, body: Body, slack: Double) -> Instruction? {
+    mutating func copying(_ pose: Pose, body: Figure, slack: Double) -> Instruction? {
         let match = poseMatcher.compare(body, with: pose.body)
         if let worst = match.worst, fails(.pose, by: worst.error, rules.pose, slack) {
             return Instruction(worst.cue, limb: worst.limb)
@@ -139,7 +139,7 @@ private extension GuidanceEngine {
     }
 
     /// Stays with the person already being guided. Otherwise picks the best match.
-    mutating func subject(among bodies: [Body], near target: Box) -> Body? {
+    mutating func subject(among bodies: [Figure], near target: Box) -> Figure? {
         let followed = lastSubjectBox.flatMap { last in
             bodies.max { $0.box.overlap(with: last) < $1.box.overlap(with: last) }
                 .flatMap { $0.box.overlap(with: last) > 0.3 ? $0 : nil }
@@ -156,7 +156,7 @@ private extension GuidanceEngine {
 
 private extension ScanView {
     /// Where to point the phone to centre a place in the scan.
-    func direction(of point: Point) -> (turn: Double, pitch: Double) {
+    func direction(of point: PhotoPoint) -> (turn: Double, pitch: Double) {
         func degrees(_ offset: Double, _ fieldOfView: Double) -> Double {
             atan(offset / 500 * tan(fieldOfView / 2 * .pi / 180)) * 180 / .pi
         }

@@ -40,16 +40,16 @@ public struct ScanView: Codable, Equatable, Sendable {
 }
 
 /// What the phone senses at one moment.
-public struct Observation: Codable, Equatable, Sendable {
+public struct Reading: Codable, Equatable, Sendable {
     /// Seconds on any steady clock.
     public var time: Double
     /// Degrees turned sideways since the scan, positive to the right.
     public var turn: Double
     /// Degrees from level, positive when tilted up.
     public var pitch: Double
-    public var bodies: [Body]
+    public var bodies: [Figure]
 
-    public init(time: Double, turn: Double, pitch: Double, bodies: [Body]) {
+    public init(time: Double, turn: Double, pitch: Double, bodies: [Figure]) {
         self.time = time
         self.turn = turn
         self.pitch = pitch

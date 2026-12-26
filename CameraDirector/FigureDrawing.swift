@@ -3,9 +3,9 @@ import SwiftUI
 
 extension GraphicsContext {
     /// Draws a body as a simple rounded figure over the photo area.
-    func drawFigure(_ body: Body, in size: CGSize, color: Color) {
+    func drawFigure(_ body: Figure, in size: CGSize, color: Color) {
         let thickness = body.box.height / 1000 * size.height * 0.035
-        let place = { (point: Point) in
+        let place = { (point: PhotoPoint) in
             CGPoint(x: point.x / 1000 * size.width, y: point.y / 1000 * size.height)
         }
 
@@ -21,7 +21,7 @@ extension GraphicsContext {
         }
     }
 
-    func drawLimb(_ limb: Limb, of body: Body, in size: CGSize, color: Color) {
+    func drawLimb(_ limb: Limb, of body: Figure, in size: CGSize, color: Color) {
         var bones = Path()
         bones.addLine(through: limb.joints, of: body) {
             CGPoint(x: $0.x / 1000 * size.width, y: $0.y / 1000 * size.height)
@@ -32,7 +32,7 @@ extension GraphicsContext {
 
 private extension Path {
     /// Joins the joints that can be seen, leaving a gap where one is missing.
-    mutating func addLine(through joints: [Joint], of body: Body, _ place: (Point) -> CGPoint) {
+    mutating func addLine(through joints: [Joint], of body: Figure, _ place: (PhotoPoint) -> CGPoint) {
         var isDrawing = false
         for joint in joints {
             guard let point = body.joints[joint] else {
@@ -78,7 +78,7 @@ struct ShotOutline: View {
 
 /// A body over the photo area.
 struct FigureOutline: View {
-    let figure: Body
+    let figure: Figure
 
     var body: some View {
         Canvas { $0.drawFigure(figure, in: $1, color: .green.opacity(0.8)) }

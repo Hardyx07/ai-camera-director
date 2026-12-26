@@ -1,5 +1,5 @@
 /// A place in the photo. Both axes run 0-1000 from the top left corner.
-public struct Point: Codable, Equatable, Sendable {
+public struct PhotoPoint: Codable, Equatable, Sendable {
     public var x: Double
     public var y: Double
 
@@ -27,7 +27,7 @@ public struct Box: Equatable, Sendable {
 
     public var width: Double { right - left }
     public var height: Double { bottom - top }
-    public var center: Point { Point(x: (left + right) / 2, y: (top + bottom) / 2) }
+    public var center: PhotoPoint { PhotoPoint(x: (left + right) / 2, y: (top + bottom) / 2) }
 
     /// True when the photo's top or bottom edge cuts the area off.
     public var isCutOff: Bool { top <= 15 || bottom >= 985 }

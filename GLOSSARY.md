@@ -55,9 +55,14 @@ _Avoid_: Pan, framing
 How far the phone is tilted up or down from level.
 _Avoid_: Angle
 
-**Observation**:
-What the phone can sense at one moment: its rotation and the subject's body and face.
-_Avoid_: Reading, frame
+**Reading**:
+What the phone senses at one moment: how it is turned and tilted, and the figures in view.
+_Avoid_: Observation, frame
+
+**Figure**:
+One person as the phone sees them: the area they fill and where their joints are. Never
+a picture of them.
+_Avoid_: Body, skeleton
 
 **Instruction**:
 The one line shown at a given moment.

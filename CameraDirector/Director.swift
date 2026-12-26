@@ -13,7 +13,7 @@ struct ShotResult: Identifiable {
 struct PoseDraft: Identifiable {
     let id = UUID()
     let photo: UIImage
-    let body: Body
+    let body: Figure
 }
 
 /// Everything the engine saw during one attempt, for replaying it in tests. Holds joint
@@ -23,7 +23,7 @@ struct GuidanceRecording: Codable {
     let pose: Pose?
     let scan: ScanView?
     let rules: Rules
-    var observations: [Observation] = []
+    var readings: [Reading] = []
 }
 
 /// Runs the screen: free photos, guided shots, and recording poses.
@@ -54,7 +54,7 @@ final class Director {
 
     // Recording a pose
     var usesTimer = true
-    private(set) var liveBody: Body?
+    private(set) var liveBody: Figure?
     private(set) var countdown: Int?
     private var poseNotice = "Show the whole body"
 
@@ -145,15 +145,15 @@ extension Director {
 
     private func guide(with sighting: Sighting) {
         guard var engine else { return }
-        let observation = Observation(
+        let reading = Reading(
             time: sighting.time, turn: motion.turn, pitch: motion.pitch, bodies: sighting.bodies
         )
         // About a minute and a half, which is far longer than a shot should take.
-        if let count = recording?.observations.count, count < 1200 {
-            recording?.observations.append(observation)
+        if let count = recording?.readings.count, count < 1200 {
+            recording?.readings.append(reading)
         }
 
-        let next = engine.update(observation)
+        let next = engine.update(reading)
         self.engine = engine
         if next.instruction != guidance?.instruction {
             let turn = Int(motion.turn.rounded()), pitch = Int(motion.pitch.rounded())

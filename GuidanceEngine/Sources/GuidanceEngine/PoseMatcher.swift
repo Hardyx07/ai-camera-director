@@ -34,7 +34,7 @@ struct PoseMatcher: Sendable {
         Bend(outer: .rightAnkle, vertex: .rightKnee, inner: .rightHip, limb: .rightLeg, tooSmall: .straightenLeg, tooLarge: .bendKnee),
     ]
 
-    mutating func compare(_ body: Body, with pose: Body) -> Match {
+    mutating func compare(_ body: Figure, with pose: Figure) -> Match {
         let same = Self.mismatches(body, pose)
         let mirroredPose = pose.mirrored
         let mirrored = Self.mismatches(body, mirroredPose)
@@ -50,7 +50,7 @@ struct PoseMatcher: Sendable {
         )
     }
 
-    private static func mismatches(_ body: Body, _ pose: Body) -> [Mismatch] {
+    private static func mismatches(_ body: Figure, _ pose: Figure) -> [Mismatch] {
         bends.compactMap { bend in
             guard let actual = body.angle(bend.outer, bend.vertex, bend.inner),
                   let wanted = pose.angle(bend.outer, bend.vertex, bend.inner)
@@ -72,12 +72,12 @@ private extension Joint {
     }
 }
 
-private extension Body {
-    var mirrored: Body {
-        Body(
+private extension Figure {
+    var mirrored: Figure {
+        Figure(
             box: Box(top: box.top, left: 1000 - box.right, bottom: box.bottom, right: 1000 - box.left),
             joints: Dictionary(uniqueKeysWithValues: joints.map {
-                ($0.mirrored, Point(x: 1000 - $1.x, y: $1.y))
+                ($0.mirrored, PhotoPoint(x: 1000 - $1.x, y: $1.y))
             })
         )
     }

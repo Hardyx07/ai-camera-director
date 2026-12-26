@@ -31,9 +31,9 @@ extension Box {
     }
 }
 
-extension Body {
+extension Figure {
     /// Someone standing straight, arms down, facing the camera.
-    static func standing(in box: Box = .target) -> Body {
+    static func standing(in box: Box = .target) -> Figure {
         let places: [Joint: (Double, Double)] = [
             .nose: (0.50, 0.07), .leftEar: (0.60, 0.07), .rightEar: (0.40, 0.07), .neck: (0.50, 0.17),
             .leftShoulder: (0.78, 0.19), .rightShoulder: (0.22, 0.19),
@@ -43,33 +43,33 @@ extension Body {
             .leftKnee: (0.66, 0.74), .rightKnee: (0.34, 0.74),
             .leftAnkle: (0.66, 0.95), .rightAnkle: (0.34, 0.95),
         ]
-        return Body(box: box, joints: places.mapValues {
-            Point(x: box.left + $0.0 * box.width, y: box.top + $0.1 * box.height)
+        return Figure(box: box, joints: places.mapValues {
+            PhotoPoint(x: box.left + $0.0 * box.width, y: box.top + $0.1 * box.height)
         })
     }
 
-    func with(_ changes: [Joint: Point]) -> Body {
-        Body(box: box, joints: joints.merging(changes) { $1 })
+    func with(_ changes: [Joint: PhotoPoint]) -> Figure {
+        Figure(box: box, joints: joints.merging(changes) { $1 })
     }
 
     /// The left arm held straight up beside the head.
-    var leftArmUp: Body {
-        with([.leftElbow: Point(x: 600, y: 150), .leftWrist: Point(x: 605, y: 60)])
+    var leftArmUp: Figure {
+        with([.leftElbow: PhotoPoint(x: 600, y: 150), .leftWrist: PhotoPoint(x: 605, y: 60)])
     }
 
     /// The same for the right arm.
-    var rightArmUp: Body {
-        with([.rightElbow: Point(x: 400, y: 150), .rightWrist: Point(x: 395, y: 60)])
+    var rightArmUp: Figure {
+        with([.rightElbow: PhotoPoint(x: 400, y: 150), .rightWrist: PhotoPoint(x: 395, y: 60)])
     }
 }
 
-/// Runs one attempt at a shot, ten observations a second.
+/// Runs one attempt at a shot, ten readings a second.
 struct Attempt {
     var engine: GuidanceEngine
     var time = 0.0
 
     init(
-        subjectBox: Box? = .target, frameBox: Box = .full, pose: Body? = nil,
+        subjectBox: Box? = .target, frameBox: Box = .full, pose: Figure? = nil,
         phonePitch: Double = 0, scan: ScanView? = nil
     ) throws {
         engine = GuidanceEngine(
@@ -83,11 +83,11 @@ struct Attempt {
     /// Holds one situation for a while and returns what was shown each tenth of a second.
     @discardableResult
     mutating func hold(
-        _ bodies: Body..., turn: Double = 0, pitch: Double = 0, seconds: Double = 2
+        _ bodies: Figure..., turn: Double = 0, pitch: Double = 0, seconds: Double = 2
     ) -> [Guidance] {
         (0..<Int((seconds * 10).rounded())).map { _ in
             defer { time += 0.1 }
-            return engine.update(Observation(time: time, turn: turn, pitch: pitch, bodies: bodies))
+            return engine.update(Reading(time: time, turn: turn, pitch: pitch, bodies: bodies))
         }
     }
 }
