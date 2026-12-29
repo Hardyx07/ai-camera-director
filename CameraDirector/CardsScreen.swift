@@ -26,7 +26,7 @@ struct CardsScreen: View {
     @Environment(\.dismiss) private var dismiss
 
     private var trimmed: String { typed.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var isBuiltIn: Bool { set.cards.contains(where: \.isBuiltIn) }
+    private var isBuiltIn: Bool { self.set.cards.contains(where: \.isBuiltIn) }
 
     var body: some View {
         NavigationStack {
