@@ -3,10 +3,23 @@ import Foundation
 /// The words and wire format of a scan request. Sending it is the app's job.
 /// Format: https://aistudio.google.com/docs/interactions
 public enum Gemini {
+    public struct Model: Codable, Equatable, Sendable {
+        public let name: String
+        /// How the app describes it.
+        public let label: String
+        public let thinking: String
+    }
+
     public struct Settings: Codable, Equatable, Sendable {
-        public let model: String
-        /// Seconds.
+        /// The first is used unless the holder chose another.
+        public let models: [Model]
+        /// Seconds for a whole scan, however many models it tries.
         public let timeout: Double
+
+        /// The models to try, best choice first. Each has its own free limit.
+        public func models(startingWith name: String?) -> [Model] {
+            models.filter { $0.name == name } + models.filter { $0.name != name }
+        }
     }
 
     public struct Problem: Error, Equatable {
@@ -19,17 +32,21 @@ public enum Gemini {
             self.message = message
         }
 
-        public enum Cause: Sendable { case key, limit, busy, other }
+        public enum Cause: Sendable { case key, limit, busy, model, other }
 
         public var cause: Cause {
             switch code {
             case "authentication", "unauthenticated", "permission_denied": .key
             case "quota_exceeded", "rate_limit_exceeded", "too_many_requests", "resource_exhausted": .limit
             case "service_unavailable", "unavailable", "api_error", "internal", "deadline_exceeded": .busy
+            case "not_found", "model_not_found": .model
             // A made-up key comes back as a general "invalid argument".
             default: message.contains("API key") ? .key : .other
             }
         }
+
+        /// True when a different model may still answer.
+        public var isWorthAnotherModel: Bool { [.limit, .busy, .model].contains(cause) }
     }
 
     public static let address = URL(string: "https://generativelanguage.googleapis.com/v1beta/interactions")!
@@ -45,22 +62,22 @@ public enum Gemini {
             .replacingOccurrences(of: "{{poses}}", with: list.isEmpty ? "none" : list)
     }
 
-    public static func requestBody(settings: Settings, prompt: String, schema: Data, jpeg: Data) throws -> Data {
-        try JSONSerialization.data(withJSONObject: [
-            "model": settings.model,
-            "input": [
-                ["type": "text", "text": prompt],
-                ["type": "image", "mime_type": "image/jpeg", "data": jpeg.base64EncodedString()],
-            ],
-            "generation_config": ["thinking_level": "minimal"],
-            "response_format": [
-                "type": "text",
-                "mime_type": "application/json",
-                "schema": try JSONSerialization.jsonObject(with: schema),
-            ],
-            // Google keeps every request unless told not to.
-            "store": false,
-        ] as [String: Any])
+    /// Written by hand, because the model fills fields in the order the schema lists them
+    /// and `JSONSerialization` would shuffle it.
+    public static func requestBody(model: Model, prompt: String, schema: Data, jpeg: Data) throws -> Data {
+        func quoted(_ text: String) throws -> String {
+            String(decoding: try JSONEncoder().encode(text), as: UTF8.self)
+        }
+        // `store`: Google keeps every request unless told not to.
+        return Data("""
+        {"model": \(try quoted(model.name)),
+         "input": [{"type": "text", "text": \(try quoted(prompt))},
+                   {"type": "image", "mime_type": "image/jpeg", "data": "\(jpeg.base64EncodedString())"}],
+         "generation_config": {"thinking_level": \(try quoted(model.thinking))},
+         "response_format": {"type": "text", "mime_type": "application/json",
+                             "schema": \(String(decoding: schema, as: UTF8.self))},
+         "store": false}
+        """.utf8)
     }
 
     /// The model's own JSON, taken out of the reply around it.

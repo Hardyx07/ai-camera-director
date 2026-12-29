@@ -23,15 +23,20 @@ public enum ShotPlanReader {
 
     private struct Draft: Decodable {
         let title: String
+        let why: String?
         let frameBox: [Double]
         let subjectBox: [Double]?
         let poseId: String?
         let phonePitch: Double?
         let exposureBias: Double?
+        let warmth: Double?
+        let freezesMotion: Bool?
+        let blursBackground: Bool?
+        let lightSide: String?
 
         func plan(poses: [Pose]) -> ShotPlan? {
-            let words = title.split(whereSeparator: \.isWhitespace).prefix(4)
-            guard !words.isEmpty, let frame = Box(checking: frameBox, minimumSize: 50) else { return nil }
+            let title = title.keepingWords(4)
+            guard !title.isEmpty, let frame = Box(checking: frameBox, minimumSize: 50) else { return nil }
 
             var subject: Box?
             if let subjectBox {
@@ -42,14 +47,25 @@ public enum ShotPlanReader {
             let fits = subject.flatMap { place in pose.map { $0.body.placed(in: place).box.isInsidePhoto } } ?? false
 
             return ShotPlan(
-                title: words.joined(separator: " "),
+                title: title,
+                why: (why ?? "").keepingWords(12),
                 frameBox: frame.asFrame,
                 subjectBox: subject,
                 poseId: fits ? poseId : nil,
                 phonePitch: (phonePitch ?? 0).limited(to: steepestPitch),
-                exposureBias: (exposureBias ?? 0).limited(to: 1)
+                exposureBias: (exposureBias ?? 0).limited(to: 1),
+                warmth: (warmth ?? 0).limited(to: 1),
+                freezesMotion: freezesMotion ?? false,
+                blursBackground: blursBackground == true && subject?.isCutOff == true,
+                lightSide: subject == nil ? nil : lightSide.flatMap(Side.init)
             )
         }
+    }
+}
+
+private extension String {
+    func keepingWords(_ count: Int) -> String {
+        split(whereSeparator: \.isWhitespace).prefix(count).joined(separator: " ")
     }
 }
 

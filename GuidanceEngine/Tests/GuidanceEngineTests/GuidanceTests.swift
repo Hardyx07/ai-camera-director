@@ -201,3 +201,46 @@ private let wideScan = ScanView(pitch: 10, horizontalFieldOfView: 90, verticalFi
         #expect(attempt.hold(tooFar, seconds: 0.1).last?.isReady == false)
     }
 }
+
+@Suite struct FacingTheLight {
+    /// The ears are 60 apart. A nose 15 off centre is a turn of about 25 degrees.
+    private let turnedLeft = Figure.standing().with([.nose: PhotoPoint(x: 485, y: 156)])
+    /// Only one ear shows, so the face is seen from the side.
+    private var profileLeft: Figure {
+        var figure = Figure.standing().with([.nose: PhotoPoint(x: 470, y: 156)])
+        figure.joints[.rightEar] = nil
+        return figure
+    }
+
+    @Test func asksForASmallTurnTowardsTheLight() throws {
+        var left = try Attempt(lightSide: .left)
+        #expect(left.hold(.standing()).cue == .faceLightLeft)
+        #expect(left.hold(turnedLeft).cue == .holdStill)
+        var right = try Attempt(lightSide: .right)
+        #expect(right.hold(.standing()).cue == .faceLightRight)
+    }
+
+    @Test func bringsBackAFaceTurnedTooFar() throws {
+        var attempt = try Attempt(lightSide: .left)
+        #expect(attempt.hold(profileLeft).cue == .faceCamera)
+    }
+
+    @Test func leavesTheFaceToThePoseWhenThereIsOne() throws {
+        var attempt = try Attempt(pose: .standing(), lightSide: .left)
+        #expect(attempt.hold(.standing()).cue == .holdStill)
+    }
+
+    @Test func comesAfterPlacement() throws {
+        var attempt = try Attempt(lightSide: .left)
+        #expect(attempt.hold(.standing(in: .target.moved(x: 200))).cue == .moveLeft)
+    }
+
+    @Test func staysQuietWithoutSideLightOrAVisibleFace() throws {
+        var none = try Attempt()
+        #expect(none.hold(.standing()).cue == .holdStill)
+        var figure = Figure.standing()
+        figure.joints[.nose] = nil
+        var hidden = try Attempt(lightSide: .left)
+        #expect(hidden.hold(figure).cue == .holdStill)
+    }
+}

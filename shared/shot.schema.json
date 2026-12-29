@@ -1,6 +1,10 @@
 {
   "type": "object",
   "properties": {
+    "scene": {
+      "type": "string",
+      "description": "Where the light comes from and how soft it is, the strongest things to build a photo on, and what to keep out. At most 60 words."
+    },
     "shots": {
       "type": "array",
       "minItems": 3,
@@ -10,24 +14,49 @@
         "properties": {
           "title": {
             "type": "string",
-            "description": "Names the shot in at most 4 words."
+            "description": "Names what makes this shot special in this place, in at most 4 words."
+          },
+          "why": {
+            "type": "string",
+            "description": "What makes it a good photo here, in at most 10 plain words."
           },
           "frameBox": {
             "type": "array",
-            "items": { "type": "number", "minimum": 0, "maximum": 1000 },
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000
+            },
             "minItems": 4,
             "maxItems": 4,
             "description": "[ymin, xmin, ymax, xmax] in the picture. The part that becomes the photo."
           },
           "subjectBox": {
-            "type": ["array", "null"],
-            "items": { "type": "number", "minimum": 0, "maximum": 1000 },
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000
+            },
             "minItems": 4,
             "maxItems": 4,
             "description": "[ymin, xmin, ymax, xmax] inside the final photo. Null for a shot without a person."
           },
+          "lightSide": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "\"left\" or \"right\": the side of the final photo that soft light on the face comes from. Null otherwise."
+          },
           "poseId": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "One of the listed pose ids, or null."
           },
           "phonePitch": {
@@ -41,11 +70,40 @@
             "minimum": -1,
             "maximum": 1,
             "description": "0 is normal, negative is darker, positive is brighter."
+          },
+          "warmth": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1,
+            "description": "0 keeps the real colours, positive is warmer, negative is cooler."
+          },
+          "freezesMotion": {
+            "type": "boolean",
+            "description": "True only when something that must be sharp is moving."
+          },
+          "blursBackground": {
+            "type": "boolean",
+            "description": "True for a close portrait whose background does not add to the story."
           }
         },
-        "required": ["title", "frameBox", "subjectBox", "poseId", "phonePitch", "exposureBias"]
+        "required": [
+          "title",
+          "why",
+          "frameBox",
+          "subjectBox",
+          "lightSide",
+          "poseId",
+          "phonePitch",
+          "exposureBias",
+          "warmth",
+          "freezesMotion",
+          "blursBackground"
+        ]
       }
     }
   },
-  "required": ["shots"]
+  "required": [
+    "scene",
+    "shots"
+  ]
 }

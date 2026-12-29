@@ -1,7 +1,7 @@
 [
   {
     "id": "arm-up",
-    "name": "Arm up (made up)",
+    "name": "Arm up",
     "body": {
       "box": [100, 345, 900, 665],
       "joints": {

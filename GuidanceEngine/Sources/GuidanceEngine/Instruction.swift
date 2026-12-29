@@ -10,6 +10,7 @@ public enum Cue: String, CaseIterable, Codable, CodingKeyRepresentable, Sendable
     case raiseArm, lowerArm, bendArm, straightenArm
     case raiseLeg, lowerLeg, bendKnee, straightenLeg
     case faceCamera, lookLeft, lookRight
+    case faceLightLeft, faceLightRight
 }
 
 public struct Instruction: Equatable, Sendable {

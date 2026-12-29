@@ -27,7 +27,7 @@ import Testing
 
     @Test func rulesLeaveRoomBetweenEnterAndExit() throws {
         let rules = try Rules.shared()
-        for tolerance in [rules.aim, rules.distance, rules.position, rules.pitch, rules.height, rules.pose, rules.face] {
+        for tolerance in [rules.aim, rules.distance, rules.position, rules.pitch, rules.height, rules.pose, rules.face, rules.light] {
             #expect(tolerance.exit < tolerance.enter)
         }
     }

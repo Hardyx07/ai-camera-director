@@ -1,26 +1,41 @@
 [
   {
     "title": "Full body",
+    "why": "Head to toe, with room around them",
     "frameBox": [0, 0, 1000, 1000],
     "subjectBox": [120, 340, 880, 660],
     "poseId": null,
     "phonePitch": 0,
-    "exposureBias": 0
+    "exposureBias": 0,
+    "warmth": 0,
+    "freezesMotion": false,
+    "blursBackground": false,
+    "lightSide": null
   },
   {
     "title": "Half body",
+    "why": "Waist up, with a soft background",
     "frameBox": [0, 0, 1000, 1000],
     "subjectBox": [140, 220, 1000, 780],
     "poseId": null,
     "phonePitch": 0,
-    "exposureBias": 0
+    "exposureBias": 0,
+    "warmth": 0,
+    "freezesMotion": false,
+    "blursBackground": true,
+    "lightSide": null
   },
   {
     "title": "One arm up",
+    "why": "A simple pose with some energy",
     "frameBox": [0, 0, 1000, 1000],
     "subjectBox": [100, 340, 900, 660],
     "poseId": "arm-up",
     "phonePitch": 0,
-    "exposureBias": 0
+    "exposureBias": 0,
+    "warmth": 0,
+    "freezesMotion": false,
+    "blursBackground": false,
+    "lightSide": null
   }
 ]

@@ -35,4 +35,8 @@ public struct Rules: Codable, Equatable, Sendable {
     public var pose: Tolerance
     /// Degrees.
     public var face: Tolerance
+    /// Degrees from `lightTurn`.
+    public var light: Tolerance
+    /// How far a face should turn towards light from the side, in degrees.
+    public var lightTurn: Double
 }

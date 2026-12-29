@@ -10,5 +10,7 @@
   "pitch": { "enter": 7, "exit": 5 },
   "height": { "enter": 90, "exit": 60 },
   "pose": { "enter": 28, "exit": 20 },
-  "face": { "enter": 25, "exit": 17 }
+  "face": { "enter": 25, "exit": 17 },
+  "light": { "enter": 22, "exit": 15 },
+  "lightTurn": 25
 }

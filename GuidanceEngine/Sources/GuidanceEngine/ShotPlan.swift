@@ -1,8 +1,13 @@
 import Foundation
 
+/// A side of the photo, not of the person in it.
+public enum Side: String, Codable, Sendable { case left, right }
+
 /// One photo worth taking.
 public struct ShotPlan: Codable, Equatable, Sendable {
     public var title: String
+    /// What makes the shot good, in a few words.
+    public var why: String
     /// The part of the scan that becomes the photo.
     public var frameBox: Box
     /// The subject's place inside the final photo, or nil for a photo of the scene.
@@ -10,18 +15,33 @@ public struct ShotPlan: Codable, Equatable, Sendable {
     public var poseId: String?
     /// Degrees from level, positive when tilted up. Used only with a `subjectBox`.
     public var phonePitch: Double
+    /// 0 is normal, -1 is half as bright, 1 is twice as bright.
     public var exposureBias: Double
+    /// 0 keeps the camera's colours, 1 is clearly warmer, -1 clearly cooler.
+    public var warmth: Double
+    /// Keeps movement sharp. The photo gets grainier in low light.
+    public var freezesMotion: Bool
+    /// Only for people the photo cuts off, because a blurred floor looks wrong around feet.
+    public var blursBackground: Bool
+    /// The side soft light comes from, when the subject should turn towards it.
+    public var lightSide: Side?
 
     public init(
-        title: String, frameBox: Box = .full, subjectBox: Box? = nil, poseId: String? = nil,
-        phonePitch: Double = 0, exposureBias: Double = 0
+        title: String, why: String = "", frameBox: Box = .full, subjectBox: Box? = nil, poseId: String? = nil,
+        phonePitch: Double = 0, exposureBias: Double = 0, warmth: Double = 0,
+        freezesMotion: Bool = false, blursBackground: Bool = false, lightSide: Side? = nil
     ) {
         self.title = title
+        self.why = why
         self.frameBox = frameBox
         self.subjectBox = subjectBox
         self.poseId = poseId
         self.phonePitch = phonePitch
         self.exposureBias = exposureBias
+        self.warmth = warmth
+        self.freezesMotion = freezesMotion
+        self.blursBackground = blursBackground
+        self.lightSide = lightSide
     }
 
     /// The zoom that turns `frameBox` into the whole photo.

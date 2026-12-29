@@ -1,4 +1,8 @@
 {
-  "model": "gemini-3.5-flash-lite",
-  "timeout": 8
+  "models": [
+    { "name": "gemini-3.6-flash", "label": "Balanced (3.6 Flash)", "thinking": "low" },
+    { "name": "gemini-helium", "label": "Newest (Helium)", "thinking": "low" },
+    { "name": "gemini-3.5-flash-lite", "label": "Fastest (3.5 Flash-Lite)", "thinking": "low" }
+  ],
+  "timeout": 20
 }

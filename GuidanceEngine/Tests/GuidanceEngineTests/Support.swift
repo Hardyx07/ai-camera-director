@@ -70,10 +70,12 @@ struct Attempt {
 
     init(
         subjectBox: Box? = .target, frameBox: Box = .full, pose: Figure? = nil,
-        phonePitch: Double = 0, scan: ScanView? = nil
+        phonePitch: Double = 0, lightSide: Side? = nil, scan: ScanView? = nil
     ) throws {
         engine = GuidanceEngine(
-            shot: ShotPlan(title: "Test", frameBox: frameBox, subjectBox: subjectBox, phonePitch: phonePitch),
+            shot: ShotPlan(
+                title: "Test", frameBox: frameBox, subjectBox: subjectBox, phonePitch: phonePitch, lightSide: lightSide
+            ),
             pose: pose.map { Pose(id: "test", name: "Test", body: $0) },
             scan: scan,
             rules: try .shared()

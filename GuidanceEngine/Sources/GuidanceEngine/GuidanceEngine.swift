@@ -15,7 +15,7 @@ public struct GuidanceEngine: Sendable {
     private var shown: (instruction: Instruction, since: Double)?
     private var waiting: (instruction: Instruction, since: Double)?
 
-    private enum Check { case turn, distance, position, pitch, height, pose, face }
+    private enum Check { case turn, distance, position, pitch, height, pose, face, light }
 
     /// Pass no `scan` when the shot plan does not come from one. Aim is then skipped.
     public init(shot: ShotPlan, pose: Pose?, scan: ScanView?, rules: Rules) {
@@ -83,7 +83,7 @@ private extension GuidanceEngine {
         if let placement = self.placement(of: body.box, target: target, pitch: now.pitch, slack: slack) {
             return placement
         }
-        guard let pose else { return nil }
+        guard let pose else { return facingLight(body, slack: slack) }
         return copying(pose, body: body, slack: slack)
     }
 
@@ -123,6 +123,16 @@ private extension GuidanceEngine {
         else { return nil }
         if abs(wanted) < 15 { return Instruction(.faceCamera) }
         return Instruction(turn > wanted ? .lookLeft : .lookRight)
+    }
+
+    /// Soft light from the side flatters a face turned a little towards it. A pose has its
+    /// own face direction, so this is only for shots without one.
+    mutating func facingLight(_ body: Figure, slack: Double) -> Instruction? {
+        guard let side = shot.lightSide, let turn = body.faceTurn else { return nil }
+        let towardsLight = side == .right ? turn : -turn
+        guard fails(.light, by: towardsLight - rules.lightTurn, rules.light, slack) else { return nil }
+        if towardsLight > rules.lightTurn { return Instruction(.faceCamera) }
+        return Instruction(side == .right ? .faceLightRight : .faceLightLeft)
     }
 
     /// A failing check must come back within the stricter exit tolerance to pass.

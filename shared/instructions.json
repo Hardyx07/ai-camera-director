@@ -21,5 +21,7 @@
   "straightenLeg": "Tell them: straighten leg",
   "faceCamera": "Tell them: face camera",
   "lookLeft": "Tell them: look ←",
-  "lookRight": "Tell them: look →"
+  "lookRight": "Tell them: look →",
+  "faceLightLeft": "Tell them: face light ←",
+  "faceLightRight": "Tell them: face light →"
 }
