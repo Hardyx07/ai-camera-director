@@ -30,12 +30,16 @@ Camera -> Scan -> 3 cards -> Guide -> Auto-capture -> Result
   If that step fails, nothing is uploaded. The debug screen shows the last upload.
 - Google is asked not to store the request (`store: false`). The names of recorded
   poses are sent with it, so they should not be people's names.
-- Resize to about 1024px JPEG. One Gemini request per scan.
-- Model name in config, default `gemini-3.5-flash-lite`. Use structured JSON
-  output and the lowest thinking level, to stay inside the timeout.
+- Resize to about 1024px JPEG. One Gemini request per scan. When a model refuses
+  because its free limit is used up or it is busy, the next one is tried.
+- Models in config, default `gemini-3.6-flash` with low thinking. The first version used
+  `gemini-3.5-flash-lite` with almost none, and its ideas were safe and ordinary. The
+  Gemini screen can switch models, to compare them without a new build.
+- Use structured JSON output. The schema lists fields in the order the model should
+  think: the scene and its light first, then why a shot is good, then its boxes.
 - The API key is typed into the app once and stored in the Keychain. It is never
   in the repo, the build, or a log.
-- On timeout (8s), quota error, no key or no internet: show 3 built-in shots.
+- On timeout (20s for the whole scan), quota error, no key or no internet: show 3 built-in shots.
   They use a centred frame and skip Aim, because they cannot know the scene.
   Built-in shots also fill the gaps when fewer than 3 of Gemini's plans are usable.
 - Aim works until the app goes to the background, where turning is not followed. The
@@ -43,12 +47,17 @@ Camera -> Scan -> 3 cards -> Guide -> Auto-capture -> Result
 
 ## Shot plan (JSON)
 
-- `title` (max 4 words)
+- `title` (max 4 words) and `why` (max 12 words), both shown on the card
 - `frameBox`: crop of the scan that becomes the photo
 - `subjectBox`: the subject's place inside the final photo, or null
 - `poseId`: must exist in `poses.json`, or null. Requires a `subjectBox`.
 - `phonePitch` (degrees), used only when there is a `subjectBox`
 - `exposureBias` (-1 to 1)
+- `warmth` (-1 to 1): colour, added to the finished photo
+- `freezesMotion`: limits the exposure to 1/250s
+- `blursBackground`: only when the photo cuts the subject off, because a blurred floor
+  looks wrong around feet
+- `lightSide`: the side soft light comes from, or null. Requires a `subjectBox`.
 
 Boxes are `[ymin, xmin, ymax, xmax]`, 0-1000. Validate everything.
 
@@ -78,16 +87,17 @@ Check in this order:
 4. Phone height: pitch plus the subject's vertical position
 5. Pose: joint angles vs the template
 6. Face direction: vs the pose's face, worked out from its nose and ears
-7. "Hold still"
+7. Light: with a `lightSide` and no `poseId`, the face turned about 25 degrees that way
+8. "Hold still"
 
 **Only one check controls tilt.** With a `subjectBox`, `phonePitch` sets the tilt
 in check 4 and Aim checks only the sideways turn. Without one, Aim controls both
 and `phonePitch` is ignored. Otherwise the two could contradict each other
 forever.
 
-- No `subjectBox`: skip 2-6.
+- No `subjectBox`: skip 2-7.
 - `subjectBox` but nobody visible: "Tell them: step in".
-- No `poseId`: skip 5 and 6.
+- No `poseId`: skip 5 and 6. With one, skip 7, because the pose sets the face.
 - Several people visible: guide only the one who best matches `subjectBox`.
 - Pose: accept the template or its mirror image, whichever is closer.
 
@@ -109,6 +119,11 @@ live in `rules.json`, and the debug screen can change them without a new build.
 - Photo preset, quality prioritised
 - When all checks pass for 0.6s, take 3 photos. Pick the best by sharpness and
   Vision face quality. Save to Photos.
+- While guiding, focus and light metering follow the subject's head.
+- Blur and colour go on a second copy, the **finished photo**. The original is always
+  saved first. The blur uses Vision's person cut-out: Apple's depth capture locks the
+  zoom. Colour is added afterwards, because the combined 0.5x and 1x camera is not
+  expected to accept manual colour settings.
 
 ## Shared files (Android will reuse these)
 
@@ -128,11 +143,13 @@ live in `rules.json`, and the debug screen can change them without a new build.
 6. Front camera
 7. Reference photo: extract its pose and framing on the device
 
-Built in three patches, each followed by a real-device test:
+Built in four patches, each followed by a real-device test:
 
 1. Works offline: milestones 2, 3 and 5
 2. Gemini: milestone 4, using the poses recorded with patch 1
-3. Extras: milestones 6 and 7
+3. Better photos: camera settings per shot, finished photos, light, stronger ideas. Added
+   after patch 2 worked but its photos were only OK.
+4. Extras: milestones 6 and 7
 
 The simulator has no real camera. Instead of replaying video, the debug screen
 shares the readings from the last guided shot. Saved in `shared/fixtures/`, they
@@ -147,4 +164,4 @@ replay through the engine in tests, with no pictures of anyone.
 
 ## Not now
 
-Android, group shots, tripod mode, video, filters, editing, accounts
+Android, group shots, tripod mode, video, filters, editing by hand, accounts

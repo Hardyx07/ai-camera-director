@@ -10,7 +10,7 @@ struct DebugScreen: View {
         NavigationStack {
             List {
                 Section {
-                    NavigationLink("Gemini key") { KeyScreen() }
+                    NavigationLink("Gemini") { KeyScreen() }
                     if let upload = director.finder.lastUpload.flatMap({ UIImage(data: $0) }) {
                         NavigationLink("What Gemini saw") {
                             Image(uiImage: upload).resizable().scaledToFit().navigationTitle("What Gemini saw")
@@ -92,6 +92,7 @@ struct RulesScreen: View {
         ("Height (‰ of height)", \.height, 10),
         ("Pose (degrees)", \.pose, 2),
         ("Face (degrees)", \.face, 2),
+        ("Turn to the light (degrees)", \.light, 2),
     ]
 
     var body: some View {

@@ -1,4 +1,5 @@
 import AVFoundation
+import GuidanceEngine
 import Observation
 import UIKit
 
@@ -10,6 +11,7 @@ final class CameraModel {
     private(set) var lastPhoto: UIImage?
     private(set) var zoom = 1.0
     private(set) var zoomRange: ZoomRange?
+    private var focus: PhotoPoint?
 
     var session: AVCaptureSession { service.session }
 
@@ -51,7 +53,27 @@ final class CameraModel {
         service.setZoom(zoom, animated: animated)
     }
 
-    func setExposure(_ bias: Double) { service.setExposure(bias) }
+    /// The settings a shot asks for. Colour and blur are added to the photo afterwards.
+    func prepare(for shot: ShotPlan) {
+        service.setExposure(shot.exposureBias)
+        service.setFreezesMotion(shot.freezesMotion)
+    }
+
+    /// Follows the subject. Small movements are ignored, because each change makes the
+    /// picture's brightness jump a little.
+    func setFocus(on place: PhotoPoint) {
+        if let focus, abs(focus.x - place.x) < 100, abs(focus.y - place.y) < 100 { return }
+        focus = place
+        service.setFocus(on: place)
+    }
+
+    /// Back to what the camera does by itself.
+    func resetSettings() {
+        service.setExposure(0)
+        service.setFreezesMotion(false)
+        if focus != nil { service.setFocus(on: PhotoPoint(x: 500, y: 500)) }
+        focus = nil
+    }
 
     func settle() async { await service.settle() }
 

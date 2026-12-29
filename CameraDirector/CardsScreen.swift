@@ -1,6 +1,21 @@
 import GuidanceEngine
 import SwiftUI
 
+private extension Card {
+    /// What the app will do beyond framing.
+    var extras: String {
+        var words: [String] = []
+        if let pose { words.append("Pose: \(pose.name)") }
+        if shot.blursBackground { words.append("Blurred background") }
+        if shot.freezesMotion { words.append("Frozen motion") }
+        if shot.exposureBias <= -0.3 { words.append("Darker") }
+        if shot.exposureBias >= 0.3 { words.append("Brighter") }
+        if shot.warmth >= 0.05 { words.append("Warmer") }
+        if shot.warmth <= -0.05 { words.append("Cooler") }
+        return words.joined(separator: " · ")
+    }
+}
+
 /// Three shots to choose from, all visible at once.
 struct CardsScreen: View {
     let set: CardSet
@@ -44,7 +59,10 @@ struct CardsScreen: View {
                 .clipShape(.rect(cornerRadius: 12))
             VStack(alignment: .leading, spacing: 4) {
                 Text(card.shot.title).font(.title3.bold())
-                if let pose = card.pose { Text(pose.name).foregroundStyle(.secondary) }
+                Text(card.shot.why).foregroundStyle(.secondary)
+                if !card.extras.isEmpty {
+                    Text(card.extras).font(.footnote).foregroundStyle(.yellow).padding(.top, 4)
+                }
             }
             Spacer(minLength: 0)
         }

@@ -6,14 +6,23 @@ struct ResultScreen: View {
     let director: Director
     /// Asks for the cards once this screen has gone.
     let showCards: () -> Void
+    @State private var showsOriginal = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(spacing: 20) {
-            Image(uiImage: result.photo)
+            Image(uiImage: showsOriginal ? result.photo : result.finished ?? result.photo)
                 .resizable()
                 .scaledToFit()
                 .accessibilityLabel("Your photo")
+            if result.finished != nil {
+                Picker("Version", selection: $showsOriginal) {
+                    Text("Finished").tag(false)
+                    Text("Original").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 48)
+            }
             Text(result.message).font(.headline)
             HStack(spacing: 16) {
                 if director.attempt != nil {

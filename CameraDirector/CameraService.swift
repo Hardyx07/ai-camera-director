@@ -1,4 +1,5 @@
 import AVFoundation
+import GuidanceEngine
 
 enum CameraError: LocalizedError {
     case accessDenied
@@ -38,6 +39,7 @@ final class CameraService: NSObject, @unchecked Sendable {
     private let tracker: BodyTracker
     private var camera: (device: AVCaptureDevice, zoomRange: ZoomRange)?
     private var zoom = 1.0
+    private var freezesMotion = false
     private var shouldRun = false
     private var pending: [Int64: CheckedContinuation<Data, Error>] = [:]
 
@@ -92,6 +94,40 @@ final class CameraService: NSObject, @unchecked Sendable {
             self.change { device in
                 let limits = device.minExposureTargetBias...device.maxExposureTargetBias
                 device.setExposureTargetBias(min(max(Float(bias), limits.lowerBound), limits.upperBound))
+            }
+        }
+    }
+
+    /// Keeps each exposure short enough to stop movement.
+    func setFreezesMotion(_ freezes: Bool) {
+        queue.async {
+            guard freezes != self.freezesMotion else { return }
+            self.freezesMotion = freezes
+            self.change { device in
+                // Values outside the format's own limits crash the app.
+                let format = device.activeFormat
+                let short = min(max(CMTime(value: 1, timescale: 250), format.minExposureDuration), format.maxExposureDuration)
+                device.activeMaxExposureDuration = freezes ? short : .invalid
+            }
+        }
+    }
+
+    /// Focuses and measures light at one place in the photo, and keeps following it.
+    func setFocus(on place: PhotoPoint) {
+        queue.async {
+            self.change { device in
+                // The sensor lies sideways in an upright phone.
+                let spot = CGPoint(
+                    x: min(max(place.y / 1000, 0), 1), y: min(max(1 - place.x / 1000, 0), 1)
+                )
+                if device.isFocusPointOfInterestSupported, device.isFocusModeSupported(.continuousAutoFocus) {
+                    device.focusPointOfInterest = spot
+                    device.focusMode = .continuousAutoFocus
+                }
+                if device.isExposurePointOfInterestSupported, device.isExposureModeSupported(.continuousAutoExposure) {
+                    device.exposurePointOfInterest = spot
+                    device.exposureMode = .continuousAutoExposure
+                }
             }
         }
     }

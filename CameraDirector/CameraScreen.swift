@@ -73,7 +73,9 @@ struct CameraScreen: View {
         }
         #if DEBUG
         .task {
-            if ProcessInfo.processInfo.arguments.contains("-sampleCards") { await director.showSampleCards() }
+            let arguments = ProcessInfo.processInfo.arguments
+            if arguments.contains("-sampleCards") { await director.showSampleCards() }
+            if arguments.contains("-sampleResult") { director.showSampleResult() }
         }
         #endif
     }

@@ -45,6 +45,10 @@ A named body position, including the direction of the face. A pose and its mirro
 image are the same pose.
 _Avoid_: Template, stance
 
+**Finished photo**:
+A second copy of the photo with the shot plan's blur and colour. The first is the original.
+_Avoid_: Edit, filter, result
+
 ## Guiding
 
 **Aim**:

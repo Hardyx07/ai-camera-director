@@ -6,6 +6,8 @@ import UIKit
 struct ShotResult: Identifiable {
     let id = UUID()
     let photo: UIImage
+    /// With the shot's blur and colour, when it has any.
+    let finished: UIImage?
     let message: String
 }
 
@@ -50,7 +52,7 @@ final class Director {
         didSet {
             UIApplication.shared.isIdleTimerDisabled = mode != .free
             camera.bodies.setOn(mode == .guiding || mode == .recordingPose)
-            if mode == .free { camera.setExposure(0) }
+            if mode == .free { camera.resetSettings() }
         }
     }
     /// The cards on screen.
@@ -70,6 +72,9 @@ final class Director {
     private(set) var guidance: Guidance?
     private(set) var recording: GuidanceRecording?
     private var engine: GuidanceEngine?
+    /// Tells a photo still being finished whether its shot is over.
+    private var shotNumber = 0
+    private var isFinishing = false
 
     // Recording a pose
     var usesTimer = true
@@ -90,7 +95,7 @@ final class Director {
         case .free: camera.message
         case .scanning: hasPicture ? "Finding shots" : words[.holdStill] ?? ""
         case .guiding: guidance.flatMap { words[$0.instruction.cue] } ?? "Looking"
-        case .capturing: words[.holdStill] ?? ""
+        case .capturing: isFinishing ? "Got it" : words[.holdStill] ?? ""
         case .recordingPose: countdown.map(String.init) ?? poseNotice
         case .readingPose: "Reading the pose"
         }
@@ -214,6 +219,34 @@ extension Director {
         let view = ScanView(pitch: 0, horizontalFieldOfView: 90, verticalFieldOfView: 106)
         cards = await finder.cards(for: Scan(picture: safe, view: view, zoom: 0.5))
     }
+
+    /// Shows a finished photo: a green "person" that must stay sharp and must not glow
+    /// into the blurred stripes, all of it slightly warm.
+    func showSampleResult() {
+        let size = CGSize(width: 1512, height: 2016), all = CGRect(origin: .zero, size: size)
+        let person = UIBezierPath(ovalIn: CGRect(x: 456, y: 500, width: 600, height: 1800))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        let photo = renderer.image { context in
+            for column in 0..<24 {
+                (column % 2 == 0 ? UIColor.white : .darkGray).setFill()
+                context.fill(CGRect(x: Double(column) * 63, y: 0, width: 63, height: size.height))
+            }
+            UIColor.systemGreen.setFill()
+            person.fill()
+        }
+        let mask = renderer.image { context in
+            UIColor.black.setFill()
+            context.fill(all)
+            UIColor.white.setFill()
+            person.fill()
+        }
+        guard let picture = CIImage(image: photo), let people = CIImage(image: mask) else { return }
+        let blurred = PhotoFinish.blurringBackground(of: picture, around: people)
+        let finished = PhotoFinish.render(PhotoFinish.tinted(blurred, warmth: 0.5)).map { UIImage(cgImage: $0) }
+        result = ShotResult(photo: photo, finished: finished, message: "Both saved to Photos")
+    }
     #endif
 }
 
@@ -241,8 +274,10 @@ extension Director {
 
     private func start(_ attempt: Attempt) {
         self.attempt = attempt
+        shotNumber += 1
+        isFinishing = false
         camera.setZoom(attempt.zoom)
-        camera.setExposure(attempt.shot.exposureBias)
+        camera.prepare(for: attempt.shot)
         guidance = nil
         engine = GuidanceEngine(shot: attempt.shot, pose: attempt.pose, scan: attempt.scan, rules: rules.rules)
         recording = GuidanceRecording(
@@ -286,15 +321,22 @@ extension Director {
             log.add("\(next.instruction.cue), turned \(turn)°, tilted \(pitch)°, \(sighting.bodies.count) seen")
         }
         guidance = next
-        if next.isReady {
+        if let subject = next.subject {
+            let chest = PhotoPoint(x: subject.box.center.x, y: subject.box.top + subject.box.height * 0.2)
+            camera.setFocus(on: subject.head?.center ?? chest)
+        }
+        if next.isReady, let attempt {
             mode = .capturing
-            Task { await captureBest() }
+            Task { await captureBest(of: attempt.shot, number: shotNumber) }
         }
     }
 
-    private func captureBest() async {
+    private func captureBest(of shot: ShotPlan, number: Int) async {
+        // The holder may cancel or start another shot meanwhile. The photo is still kept.
+        var isCurrent: Bool { mode == .capturing && shotNumber == number }
         do {
             let photos = try await camera.takeBurst(of: 3)
+            if isCurrent { isFinishing = true }
             guard let best = await BestPhoto.pick(from: photos), let photo = UIImage(data: best) else {
                 throw CameraError.noPhotoData
             }
@@ -306,13 +348,31 @@ extension Director {
                 camera.report("Saving", error)
             }
             await camera.showThumbnail(of: photo)
-            // The holder may have cancelled meanwhile. The photo is still kept.
-            guard mode == .capturing else { return }
+            guard isCurrent else { return }
+            let finished = await finish(best, for: shot)
+            guard isCurrent else { return }
+            if finished != nil, message == "Saved to Photos" { message = "Both saved to Photos" }
             mode = .free
-            result = ShotResult(photo: photo, message: message)
+            result = ShotResult(photo: photo, finished: finished, message: message)
         } catch {
             camera.report("Auto-capture", error)
-            if mode == .capturing { mode = .free }
+            if isCurrent { mode = .free }
+        }
+    }
+
+    /// Saves a second copy with the shot's blur and colour. The original is already safe.
+    private func finish(_ photo: Data, for shot: ShotPlan) async -> UIImage? {
+        do {
+            let start = ContinuousClock.now
+            guard let copy = try await PhotoFinish.copy(of: photo, for: shot), let image = UIImage(data: copy) else {
+                return nil
+            }
+            try await PhotoLibrary.save(copy)
+            log.add("Finished in \((ContinuousClock.now - start).formatted(.units(fractionalPart: .show(length: 1))))")
+            return image
+        } catch {
+            camera.report("Finishing", error)
+            return nil
         }
     }
 }

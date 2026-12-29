@@ -22,6 +22,6 @@
   "faceCamera": "Tell them: face camera",
   "lookLeft": "Tell them: look ←",
   "lookRight": "Tell them: look →",
-  "faceLightLeft": "Tell them: face light ←",
-  "faceLightRight": "Tell them: face light →"
+  "faceLightLeft": "Tell them: face the light ←",
+  "faceLightRight": "Tell them: face the light →"
 }

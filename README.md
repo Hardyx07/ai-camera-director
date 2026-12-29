@@ -3,8 +3,8 @@
 A personal iPhone app that suggests shots for a scene, guides people into them with
 one short line at a time, then takes the photo.
 
-**Status:** patch 2 of 3. Suggests shots with Gemini, guides people into them, then takes
-the photo by itself. Without a key or internet it offers built-in shots. The plan is in [docs/spec.md](docs/spec.md).
+**Status:** patch 3 of 4. Suggests shots with Gemini, sets the camera for each one, guides
+people into it, then takes the photo by itself. Without a key or internet it offers built-in shots. The plan is in [docs/spec.md](docs/spec.md).
 
 ## Install on an iPhone from Windows
 
@@ -30,7 +30,7 @@ The app stops opening after 7 days. Install it again, or let Sideloadly renew it
 ## Add a Gemini key
 
 1. Create a free key in [Google AI Studio](https://aistudio.google.com/apikey).
-2. In the app, tap **Build N > Gemini key**, paste it and save.
+2. In the app, tap **Build N > Gemini**, paste it and save. You can also choose the model there.
 
 The key is stored only in the iPhone's Keychain. Each scan sends one picture to Google
 with the faces blurred. **Build N > What Gemini saw** shows the last one.

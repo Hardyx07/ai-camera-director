@@ -1,10 +1,14 @@
+import GuidanceEngine
 import SwiftUI
 
-/// Saves the Gemini key. A saved key is never shown again.
+/// Saves the Gemini key, and chooses the model. A saved key is never shown again.
 struct KeyScreen: View {
     @State private var typed = ""
     @State private var isSaved = GeminiKey.read() != nil
     @State private var problem: String?
+    @AppStorage(geminiModelKey) private var chosenModel = ""
+
+    private let models = SharedFiles.load(Gemini.Settings.self, "gemini").models
 
     private var trimmed: String { typed.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -23,6 +27,15 @@ struct KeyScreen: View {
                 Text(problem ?? (isSaved ? "A key is saved on this phone." : "The key stays on this phone."))
             }
             Section {
+                Picker("Model", selection: Binding(
+                    get: { chosenModel.isEmpty ? models[0].name : chosenModel }, set: { chosenModel = $0 }
+                )) {
+                    ForEach(models, id: \.name) { Text($0.label).tag($0.name) }
+                }
+            } footer: {
+                Text("Each model has its own free limit. When one is used up, the next is tried.")
+            }
+            Section {
                 Link("Get a free key", destination: URL(string: "https://aistudio.google.com/apikey")!)
             } footer: {
                 Text("""
@@ -31,7 +44,7 @@ struct KeyScreen: View {
                 """)
             }
         }
-        .navigationTitle("Gemini key")
+        .navigationTitle("Gemini")
         .navigationBarTitleDisplayMode(.inline)
     }
 

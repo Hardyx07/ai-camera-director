@@ -37,7 +37,7 @@ enum ScanProblem {
             case .key: .keyRefused
             case .limit: .limit
             case .busy: .busy
-            case .other: .other
+            case .model, .other: .other
             }
         case let error as URLError:
             switch error.code {
@@ -67,6 +67,9 @@ enum ScanProblem {
 }
 
 private struct ScanProblemError: Error { let problem: ScanProblem }
+
+/// Where the holder's choice of model is kept.
+let geminiModelKey = "gemini-model"
 
 /// Turns a scan into 3 cards. Falls back to built-in shots, so it always succeeds.
 @MainActor
@@ -108,31 +111,39 @@ final class ShotFinder {
         guard let key = GeminiKey.read() else { throw ScanProblemError(problem: .noKey) }
         let known = poses.all
         let jpeg = try await UploadPicture.make(from: scan.picture)
-        let body = try Gemini.requestBody(
-            settings: settings,
-            prompt: Gemini.prompt(template: template, pitch: scan.view.pitch, poses: known),
-            schema: schema, jpeg: jpeg
-        )
-        try Task.checkCancellation()
+        let prompt = Gemini.prompt(template: template, pitch: scan.view.pitch, poses: known)
 
-        lastUpload = jpeg
-        log.add("Asking \(settings.model), \(body.count / 1000) kB")
         let start = ContinuousClock.now
-        let reply = try await send(body, key: key)
-        let plans = try ShotPlanReader.plans(from: Gemini.answer(in: reply), poses: known)
-        log.add("Answered in \((ContinuousClock.now - start).formatted(.units(fractionalPart: .show(length: 1))))")
-        for plan in plans { log.add(plan.summary) }
-        return plans
+        var failure: Error = URLError(.timedOut)
+        for model in settings.models(startingWith: UserDefaults.standard.string(forKey: geminiModelKey)) {
+            try Task.checkCancellation()
+            let timeLeft = settings.timeout - (ContinuousClock.now - start) / .seconds(1)
+            guard timeLeft > 2 else { break }
+            let body = try Gemini.requestBody(model: model, prompt: prompt, schema: schema, jpeg: jpeg)
+            lastUpload = jpeg
+            log.add("Asking \(model.name), \(body.count / 1000) kB")
+            do {
+                let reply = try await send(body, key: key, timeout: timeLeft)
+                let plans = try ShotPlanReader.plans(from: Gemini.answer(in: reply), poses: known)
+                log.add("Answered in \((ContinuousClock.now - start).formatted(.units(fractionalPart: .show(length: 1))))")
+                for plan in plans { log.add(plan.summary) }
+                return plans
+            } catch let problem as Gemini.Problem where problem.isWorthAnotherModel {
+                log.add("\(model.name) refused: \(problem.code), \(problem.message)")
+                failure = problem
+            }
+        }
+        throw failure
     }
 
-    private func send(_ body: Data, key: String) async throws -> Data {
+    private func send(_ body: Data, key: String, timeout: Double) async throws -> Data {
         let configuration = URLSessionConfiguration.ephemeral
         // Covers the whole exchange, not just the gaps in it.
-        configuration.timeoutIntervalForResource = settings.timeout
+        configuration.timeoutIntervalForResource = timeout
         let session = URLSession(configuration: configuration)
         defer { session.finishTasksAndInvalidate() }
 
-        var request = URLRequest(url: Gemini.address, timeoutInterval: settings.timeout)
+        var request = URLRequest(url: Gemini.address, timeoutInterval: timeout)
         request.httpMethod = "POST"
         request.allHTTPHeaderFields = Gemini.headers(key: key)
         let (reply, response) = try await session.upload(for: request, from: body)
@@ -169,6 +180,7 @@ private extension ShotPlan {
             [box.top, box.left, box.bottom, box.right].map { String(Int($0)) }.joined(separator: " ")
         }
         return "\(title): frame \(numbers(frameBox)), subject \(subjectBox.map(numbers) ?? "none"), "
-            + "pose \(poseId ?? "none"), tilt \(Int(phonePitch))°, light \(exposureBias)"
+            + "pose \(poseId ?? "none"), tilt \(Int(phonePitch))°, exposure \(exposureBias), warmth \(warmth), "
+            + "light \(lightSide?.rawValue ?? "any"), blur \(blursBackground), freeze \(freezesMotion)"
     }
 }
