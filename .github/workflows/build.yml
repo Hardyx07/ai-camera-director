@@ -93,7 +93,13 @@ jobs:
       - name: Open the app
         run: |
           app=dev.cameradirector.app
-          perl -e 'alarm 240; exec @ARGV' xcrun simctl bootstatus "$DEVICE"
+          # A new simulator sometimes hangs in its first-start setup. Another one usually works.
+          if ! perl -e 'alarm 240; exec @ARGV' xcrun simctl bootstatus "$DEVICE"; then
+            xcrun simctl shutdown "$DEVICE" || true
+            DEVICE=$(xcrun simctl create second "iPhone 17")
+            xcrun simctl boot "$DEVICE"
+            perl -e 'alarm 300; exec @ARGV' xcrun simctl bootstatus "$DEVICE"
+          fi
           xcrun simctl install "$DEVICE" build/Build/Products/Debug-iphonesimulator/CameraDirector.app
           xcrun simctl privacy "$DEVICE" grant camera "$app"
           xcrun simctl launch "$DEVICE" "$app"
