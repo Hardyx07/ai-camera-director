@@ -12,7 +12,10 @@ struct CameraPreview: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ view: PreviewView, context: Context) {}
+    /// Each camera has its own session.
+    func updateUIView(_ view: PreviewView, context: Context) {
+        if view.previewLayer.session !== session { view.previewLayer.session = session }
+    }
 
     final class PreviewView: UIView {
         override static var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }

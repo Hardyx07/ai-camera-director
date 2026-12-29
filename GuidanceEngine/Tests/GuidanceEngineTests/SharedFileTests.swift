@@ -2,8 +2,9 @@ import Testing
 @testable import GuidanceEngine
 
 @Suite struct SharedFiles {
-    @Test func everyCueHasShortWords() throws {
-        let words = try Shared.load([Cue: String].self, "instructions.json")
+    @Test(arguments: ["instructions.json", "instructions-selfie.json"])
+    func everyCueHasShortWords(file: String) throws {
+        let words = try Shared.load([Cue: String].self, file)
         for cue in Cue.allCases {
             let text = try #require(words[cue], "\(cue) has no words")
             let spoken = text.replacing("Tell them: ", with: "")
@@ -15,14 +16,30 @@ import Testing
     }
 
     @Test func builtInShotsUseKnownPoses() throws {
-        let shots = try Shared.load([ShotPlan].self, "builtin-shots.json")
+        let shots = try Shared.load([PhotoKind: [ShotPlan]].self, "builtin-shots.json")
         let poses = try Shared.load([Pose].self, "poses.json")
-        #expect(shots.count == 3)
+        // Scenery has none, because a shot without a scan cannot know the scene.
+        #expect(Set(shots.keys) == [.person, .selfie])
         #expect(Set(poses.map(\.id)).count == poses.count)
-        for shot in shots {
+        for shot in shots.values.joined() {
             #expect(shot.title.split(separator: " ").count <= 4)
             if let id = shot.poseId { #expect(poses.contains { $0.id == id }, "\(id)") }
         }
+    }
+
+    /// Built-in selfies must be as reachable as Gemini's.
+    @Test func builtInSelfiesAreWithinArmsReach() throws {
+        let shots = try Shared.load([PhotoKind: [ShotPlan]].self, "builtin-shots.json")
+        for shot in try #require(shots[.selfie]) {
+            let head = try #require(shot.subjectBox)
+            #expect(ShotPlanReader.selfieHeads.contains(head.height), "\(shot.title)")
+        }
+    }
+
+    @Test func suggestsWishesForEveryKind() throws {
+        let wishes = try Shared.load(WishIdeas.self, "wishes.json")
+        for kind in PhotoKind.allCases { #expect(wishes.first[kind]?.isEmpty == false, "\(kind)") }
+        #expect(!wishes.changes.isEmpty)
     }
 
     @Test func rulesLeaveRoomBetweenEnterAndExit() throws {

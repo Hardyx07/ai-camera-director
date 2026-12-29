@@ -1,4 +1,5 @@
 import GuidanceEngine
+import Observation
 import UIKit
 
 /// The wide picture shot plans are chosen from. Kept in memory only.
@@ -18,12 +19,18 @@ struct Card: Identifiable {
     let isBuiltIn: Bool
 }
 
+/// One scan and the conversation about it.
 struct CardSet: Identifiable {
+    /// Stays the same while the cards change, so their screen stays open.
     let id = UUID()
     let scan: Scan
-    let cards: [Card]
-    /// Why there are no ideas from Gemini.
-    let problem: ScanProblem?
+    var request: ShotRequest
+    var cards: [Card] = []
+    /// What Gemini said, and which model it was.
+    var reply = ""
+    var source = ""
+    /// Why the last request brought no ideas.
+    var problem: ScanProblem?
 }
 
 enum ScanProblem {
@@ -31,12 +38,13 @@ enum ScanProblem {
 
     init(_ error: Error) {
         self = switch error {
-        case let problem as ScanProblemError: problem.problem
+        case is MissingKey: .noKey
         case let problem as Gemini.Problem:
             switch problem.cause {
             case .key: .keyRefused
             case .limit: .limit
             case .busy: .busy
+            case .answer: .noIdeas
             case .model, .other: .other
             }
         case let error as URLError:
@@ -55,10 +63,10 @@ enum ScanProblem {
         case .noKey: "Add a free Gemini key to get ideas for each scene."
         case .keyRefused: "Google refused the Gemini key."
         case .limit: "The free Gemini limit is used up for now."
-        case .offline: "No internet, so these are built-in shots."
-        case .slow: "Gemini took too long, so these are built-in shots."
-        case .busy: "Gemini is busy, so these are built-in shots."
-        case .noIdeas: "Gemini had no usable ideas for this scene."
+        case .offline: "No internet."
+        case .slow: "Gemini took too long."
+        case .busy: "Gemini is busy."
+        case .noIdeas: "Gemini had no usable ideas."
         case .other: "Gemini had a problem. The log has the details."
         }
     }
@@ -66,74 +74,108 @@ enum ScanProblem {
     var isAboutKey: Bool { self == .noKey || self == .keyRefused }
 }
 
-private struct ScanProblemError: Error { let problem: ScanProblem }
+private struct MissingKey: Error {}
 
 /// Where the holder's choice of model is kept.
 let geminiModelKey = "gemini-model"
 
-/// Turns a scan into 3 cards. Falls back to built-in shots, so it always succeeds.
+/// Turns a scan into cards. Falls back to built-in shots when Gemini has no ideas.
 @MainActor
+@Observable
 final class ShotFinder {
+    /// True while a second model is asked as well.
+    private(set) var isSlow = false
     /// Exactly what Google received last time.
     private(set) var lastUpload: Data?
 
     private let poses: PoseStore
-    private let builtInShots: [ShotPlan]
+    private let builtInShots: [PhotoKind: [ShotPlan]]
     private let settings = SharedFiles.load(Gemini.Settings.self, "gemini")
     private let schema = SharedFiles.data("shot.schema.json")
     private let template = String(decoding: SharedFiles.data("prompt.md"), as: UTF8.self)
     private let log = AppLog.shared
 
-    init(poses: PoseStore, builtInShots: [ShotPlan]) {
+    init(poses: PoseStore, builtInShots: [PhotoKind: [ShotPlan]]) {
         self.poses = poses
         self.builtInShots = builtInShots
     }
 
-    func cards(for scan: Scan) async -> CardSet {
-        var plans: [ShotPlan] = []
-        var problem: ScanProblem?
+    /// Fills in the cards for the set's request. When that fails, the cards already there stay.
+    func answer(_ set: CardSet) async -> CardSet {
+        var set = set
         do {
-            plans = try await askGemini(about: scan)
-            if plans.isEmpty { problem = .noIdeas }
+            let answer = try await askGemini(set.request, about: set.scan)
+            set.cards = answer.ideas.shots.map { card($0, in: set, isBuiltIn: false) }
+            set.reply = answer.ideas.reply
+            set.source = answer.source
+            set.problem = nil
         } catch {
-            problem = ScanProblem(error)
-            if problem != .noKey { log.add("Scan failed: \(error)") }
+            let problem = ScanProblem(error)
+            set.problem = problem
+            if problem != .noKey, !Task.isCancelled { log.add("Scan failed: \(error)") }
+            if set.cards.isEmpty { set.cards = builtInCards(for: set) }
         }
-
-        let ideas = plans.map { card($0, from: scan, isBuiltIn: false) }
-        let extras = builtInShots.prefix(3 - ideas.count).map {
-            card($0.centered(inScanAt: scan.zoom), from: scan, isBuiltIn: true)
-        }
-        return CardSet(scan: scan, cards: ideas + extras, problem: problem)
+        return set
     }
 
-    private func askGemini(about scan: Scan) async throws -> [ShotPlan] {
-        guard let key = GeminiKey.read() else { throw ScanProblemError(problem: .noKey) }
-        let known = poses.all
+    func builtInCards(for set: CardSet) -> [Card] {
+        (builtInShots[set.request.kind] ?? []).map {
+            card($0.centered(inScanAt: set.scan.zoom), in: set, isBuiltIn: true)
+        }
+    }
+
+    private struct Answer: Sendable {
+        let ideas: Ideas
+        let source: String
+    }
+
+    private func askGemini(_ request: ShotRequest, about scan: Scan) async throws -> Answer {
+        guard let key = GeminiKey.read() else { throw MissingKey() }
         let jpeg = try await UploadPicture.make(from: scan.picture)
-        let prompt = Gemini.prompt(template: template, pitch: scan.view.pitch, poses: known)
+        let kindText = String(decoding: SharedFiles.data("prompt-\(request.kind.rawValue).md"), as: UTF8.self)
+        let prompt = try Gemini.prompt(
+            template: template, kind: kindText, request: request, pitch: scan.view.pitch, poses: poses.all
+        )
+        lastUpload = jpeg
+        isSlow = false
+        defer { isSlow = false }
 
         let start = ContinuousClock.now
-        var failure: Error = URLError(.timedOut)
-        for model in settings.models(startingWith: UserDefaults.standard.string(forKey: geminiModelKey)) {
-            try Task.checkCancellation()
-            let timeLeft = settings.timeout - (ContinuousClock.now - start) / .seconds(1)
-            guard timeLeft > 2 else { break }
-            let body = try Gemini.requestBody(model: model, prompt: prompt, schema: schema, jpeg: jpeg)
-            lastUpload = jpeg
-            log.add("Asking \(model.name), \(body.count / 1000) kB")
-            do {
-                let reply = try await send(body, key: key, timeout: timeLeft)
-                let plans = try ShotPlanReader.plans(from: Gemini.answer(in: reply), poses: known)
-                log.add("Answered in \((ContinuousClock.now - start).formatted(.units(fractionalPart: .show(length: 1))))")
-                for plan in plans { log.add(plan.summary) }
-                return plans
-            } catch let problem as Gemini.Problem where problem.isWorthAnotherModel {
-                log.add("\(model.name) refused: \(problem.code), \(problem.message)")
-                failure = problem
-            }
+        let models = settings.models(startingWith: UserDefaults.standard.string(forKey: geminiModelKey))
+        return try await Gemini.firstAnswer(from: models, patience: .seconds(settings.patience)) { model in
+            try await self.ask(model, prompt: prompt, kind: request.kind, jpeg: jpeg, key: key, since: start)
         }
-        throw failure
+    }
+
+    private func ask(
+        _ model: Gemini.Model, prompt: String, kind: PhotoKind, jpeg: Data, key: String, since start: ContinuousClock.Instant
+    ) async throws -> Answer {
+        var seconds: Double { (ContinuousClock.now - start) / .seconds(1) }
+        func rounded(_ number: Double) -> String { number.formatted(.number.precision(.fractionLength(1))) }
+
+        let timeLeft = settings.timeout - seconds
+        guard timeLeft > 2 else { throw URLError(.timedOut) }
+        if seconds >= settings.patience { isSlow = true }
+        let body = try Gemini.requestBody(model: model, prompt: prompt, schema: schema, jpeg: jpeg)
+        log.add("Asking \(model.name), \(body.count / 1000) kB, after \(rounded(seconds)) s")
+        do {
+            let reply = try await send(body, key: key, timeout: timeLeft)
+            let ideas: Ideas
+            do {
+                ideas = try ShotPlanReader.ideas(from: Gemini.answer(in: reply), kind: kind, poses: poses.all)
+            } catch let error as DecodingError {
+                throw Gemini.Problem(code: Gemini.Problem.noIdeas, message: "Unreadable: \(error)")
+            }
+            guard !ideas.shots.isEmpty else {
+                throw Gemini.Problem(code: Gemini.Problem.noIdeas, message: "No shot was usable")
+            }
+            log.add("\(model.name) answered after \(rounded(seconds)) s")
+            for shot in ideas.shots { log.add(shot.summary) }
+            return Answer(ideas: ideas, source: "\(model.label), \(rounded(seconds)) s")
+        } catch let problem as Gemini.Problem {
+            log.add("\(model.name) failed after \(rounded(seconds)) s: \(problem.code), \(problem.message)")
+            throw problem
+        }
     }
 
     private func send(_ body: Data, key: String, timeout: Double) async throws -> Data {
@@ -158,7 +200,8 @@ final class ShotFinder {
         return reply
     }
 
-    private func card(_ shot: ShotPlan, from scan: Scan, isBuiltIn: Bool) -> Card {
+    private func card(_ shot: ShotPlan, in set: CardSet, isBuiltIn: Bool) -> Card {
+        let scan = set.scan
         let size = CGSize(width: scan.picture.width, height: scan.picture.height), frame = shot.frameBox
         let area = CGRect(
             x: frame.left / 1000 * size.width, y: frame.top / 1000 * size.height,
@@ -179,7 +222,7 @@ private extension ShotPlan {
         func numbers(_ box: Box) -> String {
             [box.top, box.left, box.bottom, box.right].map { String(Int($0)) }.joined(separator: " ")
         }
-        return "\(title): frame \(numbers(frameBox)), subject \(subjectBox.map(numbers) ?? "none"), "
+        return "\(title) (\(why)) [\(action)]: frame \(numbers(frameBox)), subject \(subjectBox.map(numbers) ?? "none"), "
             + "pose \(poseId ?? "none"), tilt \(Int(phonePitch))°, exposure \(exposureBias), warmth \(warmth), "
             + "light \(lightSide?.rawValue ?? "any"), blur \(blursBackground), freeze \(freezesMotion)"
     }

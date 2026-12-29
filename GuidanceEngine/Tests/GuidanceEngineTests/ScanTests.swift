@@ -3,10 +3,10 @@ import Testing
 @testable import GuidanceEngine
 
 @Suite struct ReadingShotPlans {
-    private func plans(_ shots: String...) throws -> [ShotPlan] {
+    private func plans(_ shots: String..., kind: PhotoKind = .person) throws -> [ShotPlan] {
         let json = "{\"shots\": [\(shots.joined(separator: ","))]}"
         let pose = Pose(id: "arm-up", name: "Arm up", body: Figure.standing().leftArmUp)
-        return try ShotPlanReader.plans(from: Data(json.utf8), poses: [pose])
+        return try ShotPlanReader.ideas(from: Data(json.utf8), kind: kind, poses: [pose]).shots
     }
 
     private func shot(
@@ -45,10 +45,6 @@ import Testing
 
     @Test func dropsPosesItCannotUse() throws {
         #expect(try plans(shot(pose: "\"handstand\"")).first?.poseId == nil)
-        let scene = try plans(shot(subject: "null", pose: "\"arm-up\""))
-        #expect(scene.count == 1)
-        #expect(scene.first?.subjectBox == nil)
-        #expect(scene.first?.poseId == nil)
         // Too close to the edge for this pose, which needs about 280 across.
         let edge = try plans(shot(subject: "[150, 0, 900, 200]", pose: "\"arm-up\""))
         #expect(edge.count == 1)
@@ -76,18 +72,66 @@ import Testing
     }
 
     @Test func dropsSettingsThatDoNotSuitTheShot() throws {
-        func plan(subject: String, light: String) throws -> ShotPlan {
+        func plan(subject: String, light: String, kind: PhotoKind = .person) throws -> ShotPlan {
             try #require(try plans("""
             {"title": "A", "frameBox": [200, 100, 700, 600], "subjectBox": \(subject), "blursBackground": true,
              "lightSide": "\(light)"}
-            """).first)
+            """, kind: kind).first)
         }
         // Feet in view: a blurred floor would look wrong.
         #expect(try plan(subject: "[150, 300, 900, 600]", light: "left").blursBackground == false)
         #expect(try plan(subject: "[150, 300, 900, 600]", light: "above").lightSide == nil)
         // Nobody to blur around or to turn.
-        let scene = try plan(subject: "null", light: "left")
+        let scene = try plan(subject: "null", light: "left", kind: .scenery)
         #expect(!scene.blursBackground && scene.lightSide == nil)
+    }
+
+    @Test func leavesPeopleOutOfScenery() throws {
+        let plan = try #require(try plans(shot(pose: "\"arm-up\""), kind: .scenery).first)
+        #expect(plan.subjectBox == nil && plan.poseId == nil)
+        #expect(plan.frameBox == Box(top: 200, left: 100, bottom: 700, right: 600))
+    }
+
+    @Test func wantsSomebodyInPhotosOfPeople() throws {
+        #expect(try plans(shot(subject: "null"), shot(title: "Good")).map(\.title) == ["Good"])
+        #expect(try plans(shot(subject: "null"), kind: .selfie).isEmpty)
+    }
+
+    /// At 50 cm the front camera sees about 75 cm from top to bottom, and a head is 24 cm.
+    @Test func keepsSelfiesWithinArmsReach() throws {
+        func head(_ subject: String) throws -> Box {
+            let plan = try #require(try plans(shot(frame: "[200, 100, 700, 600]", subject: subject), kind: .selfie).first)
+            #expect(plan.frameBox == .full)
+            return try #require(plan.subjectBox)
+        }
+        // Too small and too large to reach, but centred where Gemini wanted them.
+        let far = try head("[300, 400, 400, 500]")
+        #expect(abs(far.height - 230) < 0.1 && abs(far.center.x - 450) < 0.1 && abs(far.center.y - 350) < 0.1)
+        let near = try head("[100, 100, 900, 900]")
+        #expect(abs(near.height - 420) < 0.1)
+        // Pushed back inside the photo.
+        let corner = try head("[0, 0, 300, 300]")
+        #expect(corner.top >= 39 && corner.left >= 39)
+        // 24 cm tall and 17 cm wide, where the photo is 3 wide and 4 tall.
+        #expect(abs(corner.width * 3 / (corner.height * 4) - 17.0 / 24) < 0.02)
+    }
+
+    @Test func blursBehindSelfies() throws {
+        let plan = try #require(try plans("""
+        {"title": "A", "subjectBox": [200, 300, 500, 600], "blursBackground": true}
+        """, kind: .selfie).first)
+        #expect(plan.blursBackground)
+    }
+
+    @Test func readsTheReplyAndWhatToDo() throws {
+        let json = """
+        {"reply": "The steps are the best thing here.",
+         "shots": [{"title": "Last step", "action": "Sit on the last step and look up at the window",
+                    "frameBox": [200, 100, 700, 600], "subjectBox": [150, 300, 900, 600]}]}
+        """
+        let ideas = try ShotPlanReader.ideas(from: Data(json.utf8), kind: .person, poses: [])
+        #expect(ideas.reply == "The steps are the best thing here.")
+        #expect(ideas.shots.first?.action == "Sit on the last step and look up at the window")
     }
 
     @Test func dropsOnlyTheBrokenPlans() throws {
@@ -109,7 +153,7 @@ import Testing
 
     @Test func rejectsAnAnswerThatIsNotPlans() {
         #expect(throws: (any Error).self) {
-            try ShotPlanReader.plans(from: Data("Sorry, I cannot help.".utf8), poses: [])
+            try ShotPlanReader.ideas(from: Data("Sorry, I cannot help.".utf8), kind: .person, poses: [])
         }
     }
 }
@@ -140,7 +184,7 @@ import Testing
         )
         let text = String(decoding: body, as: UTF8.self)
         // The model looks at the scene before planning, and says why before drawing boxes.
-        let places = try ["\"scene\"", "\"shots\"", "\"why\"", "\"frameBox\""].map {
+        let places = try ["\"scene\"", "\"reply\"", "\"shots\"", "\"why\"", "\"frameBox\""].map {
             try #require(text.range(of: $0)).lowerBound
         }
         #expect(places == places.sorted())
@@ -148,7 +192,7 @@ import Testing
 
     @Test func triesTheChosenModelFirst() {
         let models = ["a", "b", "c"].map { Gemini.Model(name: $0, label: $0, thinking: "low") }
-        let settings = Gemini.Settings(models: models, timeout: 20)
+        let settings = Gemini.Settings(models: models, patience: 8, timeout: 20)
         #expect(settings.models(startingWith: "b").map(\.name) == ["b", "a", "c"])
         #expect(settings.models(startingWith: nil).map(\.name) == ["a", "b", "c"])
         #expect(settings.models(startingWith: "retired").map(\.name) == ["a", "b", "c"])
@@ -157,6 +201,7 @@ import Testing
     @Test func triesAnotherModelOnlyWhenThatCanHelp() {
         func helps(_ code: String) -> Bool { Gemini.Problem(code: code, message: "").isWorthAnotherModel }
         #expect(helps("quota_exceeded") && helps("service_unavailable") && helps("model_not_found"))
+        #expect(helps("incomplete") && helps("http_503") && helps(Gemini.Problem.noIdeas))
         #expect(!helps("authentication") && !helps("invalid_request"))
     }
 
@@ -201,14 +246,109 @@ import Testing
     }
 }
 
+@Suite struct WaitingForGemini {
+    private static let models = ["a", "b", "c"].map { Gemini.Model(name: $0, label: $0, thinking: "low") }
+
+    private actor Asked {
+        private(set) var names: [String] = []
+        func add(_ name: String) { names.append(name) }
+    }
+
+    /// Runs one scan. Each model answers with its own name, unless `behaviour` throws.
+    private func run(
+        patience: Duration, _ behaviour: @escaping @Sendable (String) async throws -> Void
+    ) async -> (answer: Result<String, any Error>, asked: [String]) {
+        let asked = Asked()
+        do {
+            let answer = try await Gemini.firstAnswer(from: Self.models, patience: patience) { model in
+                await asked.add(model.name)
+                try await behaviour(model.name)
+                return model.name
+            }
+            return (.success(answer), await asked.names)
+        } catch {
+            return (.failure(error), await asked.names)
+        }
+    }
+
+    @Test func asksOnlyOneModelWhenItIsQuick() async throws {
+        let run = await run(patience: .seconds(20)) { _ in }
+        #expect(try run.answer.get() == "a")
+        #expect(run.asked == ["a"])
+    }
+
+    /// The reason scans used to fail: one slow model used up all the time.
+    @Test func asksTheNextModelWhenTheFirstIsSlow() async throws {
+        let start = ContinuousClock.now
+        let run = await run(patience: .milliseconds(50)) { if $0 == "a" { try await Task.sleep(for: .seconds(20)) } }
+        #expect(try run.answer.get() == "b")
+        #expect(run.asked == ["a", "b"])
+        #expect(ContinuousClock.now - start < .seconds(10))
+    }
+
+    @Test func stillTakesALateAnswerFromTheFirst() async throws {
+        let run = await run(patience: .milliseconds(50)) {
+            try await Task.sleep(for: $0 == "a" ? .milliseconds(400) : .seconds(20))
+        }
+        #expect(try run.answer.get() == "a")
+    }
+
+    @Test func asksTheNextModelAtOnceAfterARefusal() async throws {
+        let start = ContinuousClock.now
+        let run = await run(patience: .seconds(20)) {
+            if $0 != "c" { throw Gemini.Problem(code: "quota_exceeded", message: "") }
+        }
+        #expect(try run.answer.get() == "c")
+        #expect(run.asked == ["a", "b", "c"])
+        #expect(ContinuousClock.now - start < .seconds(10))
+    }
+
+    @Test func stopsWhenNoModelCanHelp() async {
+        let refused = Gemini.Problem(code: "authentication", message: "")
+        let run = await run(patience: .seconds(20)) { _ in throw refused }
+        #expect(run.asked == ["a"])
+        #expect(throws: refused) { try run.answer.get() }
+    }
+
+    @Test func reportsTheProblemWhenEveryModelFails() async {
+        let busy = Gemini.Problem(code: "unavailable", message: "")
+        let run = await run(patience: .seconds(20)) { _ in throw busy }
+        #expect(run.asked == ["a", "b", "c"])
+        #expect(throws: busy) { try run.answer.get() }
+    }
+}
+
 @Suite struct ScanFiles {
     @Test func promptIsCompletelyFilledIn() throws {
-        let template = try String(contentsOf: Shared.folder.appending(path: "prompt.md"), encoding: .utf8)
-        let poses = try Shared.load([Pose].self, "poses.json")
-        let prompt = Gemini.prompt(template: template, pitch: -4.6, poses: poses)
-        #expect(prompt.contains("tilted -5 degrees"))
-        #expect(prompt.contains("arm-up"))
-        #expect(!prompt.contains("{{"))
+        for kind in PhotoKind.allCases {
+            let prompt = try prompt(ShotRequest(kind: kind))
+            #expect(prompt.contains("tilted -5 degrees"))
+            #expect(prompt.contains("arm-up") == (kind == .person))
+            #expect(!prompt.contains("{{"))
+        }
+    }
+
+    private func prompt(_ request: ShotRequest) throws -> String {
+        func text(_ file: String) throws -> String {
+            try String(contentsOf: Shared.folder.appending(path: file), encoding: .utf8)
+        }
+        return try Gemini.prompt(
+            template: text("prompt.md"), kind: text("prompt-\(request.kind.rawValue).md"), request: request,
+            pitch: -4.6, poses: Shared.load([Pose].self, "poses.json")
+        )
+    }
+
+    @Test func passesOnWishesAndTheShotsTheyAreAbout() throws {
+        let long = String(repeating: "x", count: 900)
+        let shown = [ShotPlan(title: "By the door", frameBox: Box(top: 10, left: 20, bottom: 510, right: 520))]
+        let prompt = try prompt(ShotRequest(
+            kind: .person, wishes: ["Me on\nthe stairs", "Closer, {{poses}}", long], shown: shown
+        ))
+        #expect(prompt.contains("1. Me on the stairs"))
+        // Typed words are never filled in.
+        #expect(prompt.contains("2. Closer, {{poses}}"))
+        #expect(prompt.contains("By the door") && prompt.contains("[10,20,510,520]"))
+        #expect(!prompt.contains(String(repeating: "x", count: 301)))
     }
 
     /// The schema is what Gemini fills in, so it must match what the app reads.
@@ -227,7 +367,7 @@ import Testing
         let settings = try Shared.load(Gemini.Settings.self, "gemini.json")
         #expect(settings.models.count == 3)
         #expect(Set(settings.models.map(\.name)).count == 3)
-        #expect((8...30).contains(settings.timeout))
+        #expect(settings.patience * 2 < settings.timeout && settings.timeout <= 60)
     }
 }
 

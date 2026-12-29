@@ -15,6 +15,14 @@ _Avoid_: Model, target, person
 
 ## Planning a shot
 
+**Photo kind**:
+What the holder wants a photo of: a person, the scenery, or a selfie.
+_Avoid_: Mode, category
+
+**Wish**:
+What the holder asks for in their own words, before a scan or about the cards.
+_Avoid_: Prompt, message, query
+
 **Scan**:
 The single wide picture of the scene that shot plans are chosen from.
 _Avoid_: Capture, snapshot
@@ -32,12 +40,16 @@ _Avoid_: Default, fallback shot
 A shot plan as shown to the holder to choose from.
 _Avoid_: Preview, thumbnail
 
+**Action**:
+What people do in a shot that the app cannot check, such as leaning on a railing.
+_Avoid_: Tip, direction
+
 **Frame box**:
 The part of the scan that becomes the photo.
 _Avoid_: Crop
 
 **Subject box**:
-The subject's place inside the final photo.
+The subject's place inside the final photo. In a selfie, the place of their head.
 _Avoid_: Person box, bounding box
 
 **Pose**:

@@ -1,4 +1,15 @@
+import GuidanceEngine
 import SwiftUI
+
+extension PhotoKind {
+    var name: String {
+        switch self {
+        case .person: "Person"
+        case .scenery: "Scenery"
+        case .selfie: "Selfie"
+        }
+    }
+}
 
 struct CameraScreen: View {
     @State private var director = Director()
@@ -7,7 +18,7 @@ struct CameraScreen: View {
     @Environment(\.scenePhase) private var scenePhase
 
     private enum Sheet: Identifiable {
-        case shots, debug, key
+        case shots, debug, key, wish
         var id: Self { self }
     }
 
@@ -24,11 +35,7 @@ struct CameraScreen: View {
                 .gesture(pinch)
                 .overlay { outline }
                 .overlay(alignment: .bottom) { zoomControl }
-                .overlay(alignment: .topLeading) { cornerButton("Shots") { sheet = .shots } }
-                .overlay(alignment: .topTrailing) {
-                    cornerButton("Build \(AppLog.build)") { sheet = .debug }
-                        .accessibilityHint("Opens debug tools")
-                }
+                .overlay(alignment: .top) { topBar }
 
             Text(director.line)
                 .font(director.mode == .free ? .headline : .largeTitle.bold())
@@ -36,6 +43,14 @@ struct CameraScreen: View {
                 .minimumScaleFactor(0.6)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal)
+
+            if director.mode == .free {
+                Picker("Photo of", selection: $director.kind) {
+                    ForEach(PhotoKind.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 40)
+            }
 
             Spacer(minLength: 0)
             controls
@@ -55,6 +70,7 @@ struct CameraScreen: View {
             switch sheet {
             case .shots: ShotsScreen(director: director)
             case .debug: DebugScreen(director: director)
+            case .wish: WishScreen(director: director)
             case .key:
                 NavigationStack {
                     KeyScreen().toolbar { Button("Close") { self.sheet = nil } }
@@ -74,7 +90,9 @@ struct CameraScreen: View {
         #if DEBUG
         .task {
             let arguments = ProcessInfo.processInfo.arguments
-            if arguments.contains("-sampleCards") { await director.showSampleCards() }
+            if arguments.contains("-sampleCards") { await director.showSampleCards(for: .person) }
+            if arguments.contains("-sampleSelfie") { await director.showSampleCards(for: .selfie) }
+            if arguments.contains("-sampleWish") { sheet = .wish }
             if arguments.contains("-sampleResult") { director.showSampleResult() }
         }
         #endif
@@ -89,7 +107,9 @@ struct CameraScreen: View {
         switch director.mode {
         case .guiding, .capturing:
             if let attempt = director.attempt {
-                ShotOutline(shot: attempt.shot, pose: attempt.pose, guidance: director.guidance)
+                ShotOutline(
+                    shot: attempt.shot, pose: attempt.pose, isSelfie: attempt.kind == .selfie, guidance: director.guidance
+                )
             }
         case .recordingPose:
             if let body = director.liveBody { FigureOutline(figure: body) }
@@ -105,13 +125,44 @@ struct CameraScreen: View {
         }
     }
 
-    @ViewBuilder private func cornerButton(_ title: String, action: @escaping () -> Void) -> some View {
-        if director.mode == .free {
-            Button(title, action: action)
+    @ViewBuilder private var topBar: some View {
+        switch director.mode {
+        case .free:
+            HStack {
+                topButton("Shots") { sheet = .shots }
+                Spacer()
+                topButton(director.wish.isEmpty ? "What do you want?" : "“\(director.wish)”") { sheet = .wish }
+                    .foregroundStyle(director.wish.isEmpty ? .white : .yellow)
+                    .accessibilityHint("Tells Gemini what you want before a scan")
+                Spacer()
+                topButton("Build \(AppLog.build)") { sheet = .debug }
+                    .accessibilityHint("Opens debug tools")
+            }
+            .padding(8)
+        case .guiding, .capturing:
+            // What the app cannot check, so it stays up while the instructions change.
+            if let action = director.attempt?.shot.action, !action.isEmpty {
+                Text(action)
+                    .font(.subheadline.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.black.opacity(0.55), in: .rect(cornerRadius: 14))
+                    .padding(8)
+            }
+        case .scanning, .recordingPose, .readingPose:
+            EmptyView()
+        }
+    }
+
+    private func topButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
                 .font(.footnote)
+                .lineLimit(1)
+                .padding(.horizontal, 12)
                 .frame(minWidth: 64, minHeight: 44)
                 .background(.black.opacity(0.4), in: .capsule)
-                .padding(8)
         }
     }
 

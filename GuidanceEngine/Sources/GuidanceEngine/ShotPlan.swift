@@ -8,9 +8,12 @@ public struct ShotPlan: Codable, Equatable, Sendable {
     public var title: String
     /// What makes the shot good, in a few words.
     public var why: String
+    /// What people do that the app cannot check, such as leaning on a railing. May be empty.
+    public var action: String
     /// The part of the scan that becomes the photo.
     public var frameBox: Box
-    /// The subject's place inside the final photo, or nil for a photo of the scene.
+    /// The subject's place inside the final photo, or nil for a photo of the scene. In a
+    /// selfie it covers only the head, because the rest is always cut off.
     public var subjectBox: Box?
     public var poseId: String?
     /// Degrees from level, positive when tilted up. Used only with a `subjectBox`.
@@ -27,12 +30,13 @@ public struct ShotPlan: Codable, Equatable, Sendable {
     public var lightSide: Side?
 
     public init(
-        title: String, why: String = "", frameBox: Box = .full, subjectBox: Box? = nil, poseId: String? = nil,
-        phonePitch: Double = 0, exposureBias: Double = 0, warmth: Double = 0,
+        title: String, why: String = "", action: String = "", frameBox: Box = .full, subjectBox: Box? = nil,
+        poseId: String? = nil, phonePitch: Double = 0, exposureBias: Double = 0, warmth: Double = 0,
         freezesMotion: Bool = false, blursBackground: Bool = false, lightSide: Side? = nil
     ) {
         self.title = title
         self.why = why
+        self.action = action
         self.frameBox = frameBox
         self.subjectBox = subjectBox
         self.poseId = poseId

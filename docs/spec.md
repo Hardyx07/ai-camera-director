@@ -18,11 +18,17 @@ guides people with one short text line, then takes the photo. Zero running cost.
 
 ## Flow
 
-Camera -> Scan -> 3 cards -> Guide -> Auto-capture -> Result
+Camera -> choose a **photo kind** -> Scan -> up to 3 cards -> Guide -> Auto-capture -> Result
+
+- Photo kinds are Person, Scenery and Selfie. Without them Gemini had to guess whether
+  someone should be in the photo. Selfie uses the front camera, the others the back one.
+- The holder can type a **wish** before a scan, and more wishes on the cards screen. Each one
+  asks Gemini again about the same scan, together with the earlier wishes and the shots on
+  screen. Gemini also answers in a sentence or two.
 
 ## Scan
 
-- Back camera only. Scan at 0.5x if available, so there is room to choose a
+- The back camera scans at 0.5x if available, so there is room to choose a
   crop. Otherwise 1x.
 - Blur every detected face on the phone before upload. Free-tier content can be
   used by Google to improve its products, and Gemini only needs body positions.
@@ -30,24 +36,31 @@ Camera -> Scan -> 3 cards -> Guide -> Auto-capture -> Result
   If that step fails, nothing is uploaded. The debug screen shows the last upload.
 - Google is asked not to store the request (`store: false`). The names of recorded
   poses are sent with it, so they should not be people's names.
-- Resize to about 1024px JPEG. One Gemini request per scan. When a model refuses
-  because its free limit is used up or it is busy, the next one is tried.
+- Resize to about 1024px JPEG.
+- A slow model must not use up the whole scan. When a model has not answered after 9s, the
+  next one is asked as well, and the first good answer wins. After a refusal or an unusable
+  answer the next one is asked at once. The cards show which model answered, and how fast.
 - Models in config, default `gemini-3.6-flash` with low thinking. The first version used
   `gemini-3.5-flash-lite` with almost none, and its ideas were safe and ordinary. The
   Gemini screen can switch models, to compare them without a new build.
 - Use structured JSON output. The schema lists fields in the order the model should
   think: the scene and its light first, then why a shot is good, then its boxes.
+- `prompt.md` holds what every scan needs, and `prompt-<kind>.md` what differs per photo kind.
+- Wishes are sent to Google but never logged, because the log gets shared.
 - The API key is typed into the app once and stored in the Keychain. It is never
   in the repo, the build, or a log.
-- On timeout (20s for the whole scan), quota error, no key or no internet: show 3 built-in shots.
-  They use a centred frame and skip Aim, because they cannot know the scene.
-  Built-in shots also fill the gaps when fewer than 3 of Gemini's plans are usable.
+- On timeout (45s for the whole scan), quota error, no key or no internet: say why, offer
+  "Try again" with the same scan, and show built-in shots. They use a centred frame and skip
+  Aim, because they cannot know the scene. Scenery has none for the same reason. When a wish
+  fails, the cards already there stay.
 - Aim works until the app goes to the background, where turning is not followed. The
   cards then close, and a new scan is needed.
 
 ## Shot plan (JSON)
 
 - `title` (max 4 words) and `why` (max 12 words), both shown on the card
+- `action` (max 16 words): what people do that the app cannot check. Shown on the card, and
+  above the photo while guiding. In scenery it is for the holder.
 - `frameBox`: crop of the scan that becomes the photo
 - `subjectBox`: the subject's place inside the final photo, or null
 - `poseId`: must exist in `poses.json`, or null. Requires a `subjectBox`.
@@ -67,7 +80,12 @@ holder never has to. The smallest span is 400, which is 1.25x on the iPhone 14.
 
 Small mistakes are repaired: a frame gets the photo's shape, and tilt, exposure and
 titles are cut to their limits. A plan with an unusable box is dropped. A pose that
-would reach outside the photo is dropped from its plan.
+would reach outside the photo is dropped from its plan. The photo kind is enforced: scenery
+never has a subject, and the other kinds always do.
+
+In a selfie, `subjectBox` covers only the head, 230 to 420 tall, which is what fits at arm's
+length. A body cut off at the chest has no reliable size, but a head does. `frameBox` is
+always the whole scan, because the holder turns together with the phone.
 
 Cards show the cropped scan with the pose outline drawn on top. Never generate
 images.
@@ -111,8 +129,8 @@ live in `rules.json`, and the debug screen can change them without a new build.
   start with "Tell them:".
 - Moving the subject: use arrows, never left/right.
 - Moving a limb: never say left/right. Highlight the limb on screen.
-- Front camera: address the user, large text, mirrored preview. No scan; offer
-  built-in close-up and half-body shots.
+- Front camera: address the holder, with their own words in `instructions-selfie.json`. The
+  preview, the scan and all places are mirrored. The saved photo is not, like Apple's camera.
 
 ## Capture
 
@@ -127,7 +145,8 @@ live in `rules.json`, and the debug screen can change them without a new build.
 
 ## Shared files (Android will reuse these)
 
-`shared/`: `prompt.md`, `shot.schema.json`, `poses.json`, `instructions.json`,
+`shared/`: `prompt.md`, `prompt-<kind>.md`, `shot.schema.json`, `gemini.json`, `wishes.json`,
+`builtin-shots.json`, `poses.json`, `instructions.json`, `instructions-selfie.json`,
 `rules.json`, `fixtures/`
 
 ## Milestones
@@ -143,13 +162,15 @@ live in `rules.json`, and the debug screen can change them without a new build.
 6. Front camera
 7. Reference photo: extract its pose and framing on the device
 
-Built in four patches, each followed by a real-device test:
+Built in five patches, each followed by a real-device test:
 
 1. Works offline: milestones 2, 3 and 5
 2. Gemini: milestone 4, using the poses recorded with patch 1
 3. Better photos: camera settings per shot, finished photos, light, stronger ideas. Added
    after patch 2 worked but its photos were only OK.
-4. Extras: milestones 6 and 7
+4. Ask and selfie: photo kinds, wishes, faster scans, and milestone 6. Added after scans timed
+   out, Gemini put people in photos meant to be scenery, and testing alone was impossible.
+5. Milestone 7
 
 The simulator has no real camera. Instead of replaying video, the debug screen
 shares the readings from the last guided shot. Saved in `shared/fixtures/`, they

@@ -1,16 +1,18 @@
 import AVFoundation
 import GuidanceEngine
 
+enum CameraSide: String, Sendable { case back, front }
+
 enum CameraError: LocalizedError {
     case accessDenied
-    case unavailable
+    case unavailable(CameraSide)
     case notRunning
     case noPhotoData
 
     var errorDescription: String? {
         switch self {
         case .accessDenied: "Allow camera access in Settings"
-        case .unavailable: "The back camera is unavailable"
+        case .unavailable(let side): "The \(side.rawValue) camera is unavailable"
         case .notRunning: "The camera is not running"
         case .noPhotoData: "The photo could not be read"
         }
@@ -25,15 +27,18 @@ enum CameraEvent: Sendable {
     case settingFailed(Error)
 }
 
-/// Owns the capture session. Everything below `queue` is only touched on it.
+/// Owns the capture session of one camera. Everything below `queue` is only touched on it.
 final class CameraService: NSObject, @unchecked Sendable {
+    let side: CameraSide
     let session = AVCaptureSession()
 
     /// The only source of whether the camera is running. Supports one listener.
     let events: AsyncStream<CameraEvent>
     private let eventSink: AsyncStream<CameraEvent>.Continuation
 
-    private let queue = DispatchQueue(label: "camera.session")
+    /// Shared, so that one camera has stopped before the other starts.
+    private static let sessionQueue = DispatchQueue(label: "camera.session")
+    private let queue = CameraService.sessionQueue
     private let output = AVCapturePhotoOutput()
     private let frames = AVCaptureVideoDataOutput()
     private let tracker: BodyTracker
@@ -43,7 +48,8 @@ final class CameraService: NSObject, @unchecked Sendable {
     private var shouldRun = false
     private var pending: [Int64: CheckedContinuation<Data, Error>] = [:]
 
-    init(tracker: BodyTracker) {
+    init(side: CameraSide, tracker: BodyTracker) {
+        self.side = side
         self.tracker = tracker
         (events, eventSink) = AsyncStream.makeStream()
         super.init()
@@ -112,8 +118,10 @@ final class CameraService: NSObject, @unchecked Sendable {
         }
     }
 
-    /// Focuses and measures light at one place in the photo, and keeps following it.
+    /// Focuses and measures light at one place in the photo, and keeps following it. The
+    /// front camera is left alone, because it already follows faces by itself.
     func setFocus(on place: PhotoPoint) {
+        guard side == .back else { return }
         queue.async {
             self.change { device in
                 // The sensor lies sideways in an upright phone.
@@ -195,14 +203,14 @@ final class CameraService: NSObject, @unchecked Sendable {
     }
 
     private func configure() throws -> (device: AVCaptureDevice, zoomRange: ZoomRange) {
-        guard let device = Self.backCamera() else { throw CameraError.unavailable }
+        guard let device = Self.device(on: side) else { throw CameraError.unavailable(side) }
         let input = try AVCaptureDeviceInput(device: device)
 
         session.beginConfiguration()
         session.sessionPreset = .photo
         guard session.canAddInput(input), session.canAddOutput(output), session.canAddOutput(frames) else {
             session.commitConfiguration()
-            throw CameraError.unavailable
+            throw CameraError.unavailable(side)
         }
         session.addInput(input)
         session.addOutput(output)
@@ -221,6 +229,12 @@ final class CameraService: NSObject, @unchecked Sendable {
         if let connection = output.connection(with: .video), connection.isVideoRotationAngleSupported(90) {
             connection.videoRotationAngle = 90
         }
+        // Only the preview acts as a mirror. Photos show people as others see them.
+        for connection in [output.connection(with: .video), frames.connection(with: .video)] {
+            guard let connection, connection.isVideoMirroringSupported else { continue }
+            connection.automaticallyAdjustsVideoMirroring = false
+            connection.isVideoMirrored = false
+        }
         observeSession()
 
         let range = ZoomRange(
@@ -235,8 +249,12 @@ final class CameraService: NSObject, @unchecked Sendable {
         return (device, range)
     }
 
-    /// Prefers a camera that covers both the 0.5x and 1x lenses and switches between them itself.
-    private static func backCamera() -> AVCaptureDevice? {
+    /// Prefers a back camera that covers both the 0.5x and 1x lenses and switches between
+    /// them itself.
+    private static func device(on side: CameraSide) -> AVCaptureDevice? {
+        guard side == .back else {
+            return AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front)
+        }
         let types: [AVCaptureDevice.DeviceType] = [
             .builtInTripleCamera, .builtInDualWideCamera, .builtInWideAngleCamera,
         ]

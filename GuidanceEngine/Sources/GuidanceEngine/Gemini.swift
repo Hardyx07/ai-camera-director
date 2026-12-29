@@ -13,6 +13,8 @@ public enum Gemini {
     public struct Settings: Codable, Equatable, Sendable {
         /// The first is used unless the holder chose another.
         public let models: [Model]
+        /// Seconds to wait for one model before asking the next one as well.
+        public let patience: Double
         /// Seconds for a whole scan, however many models it tries.
         public let timeout: Double
 
@@ -32,7 +34,10 @@ public enum Gemini {
             self.message = message
         }
 
-        public enum Cause: Sendable { case key, limit, busy, model, other }
+        /// The app's own code for an answer without a single usable shot.
+        public static let noIdeas = "no_ideas"
+
+        public enum Cause: Sendable { case key, limit, busy, model, answer, other }
 
         public var cause: Cause {
             switch code {
@@ -40,13 +45,14 @@ public enum Gemini {
             case "quota_exceeded", "rate_limit_exceeded", "too_many_requests", "resource_exhausted": .limit
             case "service_unavailable", "unavailable", "api_error", "internal", "deadline_exceeded": .busy
             case "not_found", "model_not_found": .model
+            case "incomplete", "failed", Self.noIdeas: .answer
             // A made-up key comes back as a general "invalid argument".
-            default: message.contains("API key") ? .key : .other
+            default: message.contains("API key") ? .key : code.hasPrefix("http_5") ? .busy : .other
             }
         }
 
         /// True when a different model may still answer.
-        public var isWorthAnotherModel: Bool { [.limit, .busy, .model].contains(cause) }
+        public var isWorthAnotherModel: Bool { [.limit, .busy, .model, .answer].contains(cause) }
     }
 
     public static let address = URL(string: "https://generativelanguage.googleapis.com/v1beta/interactions")!
@@ -55,11 +61,75 @@ public enum Gemini {
         ["x-goog-api-key": key, "Content-Type": "application/json", "Api-Revision": "2026-05-20"]
     }
 
-    public static func prompt(template: String, pitch: Double, poses: [Pose]) -> String {
+    /// - Parameter kind: the part of the prompt about this kind of photo.
+    public static func prompt(
+        template: String, kind: String, request: ShotRequest, pitch: Double, poses: [Pose]
+    ) throws -> String {
         let list = poses.map { "\($0.id) (\($0.name))" }.joined(separator: ", ")
+        let wishes = request.wishes.suffix(5).enumerated().map { number, wish in
+            let words = wish.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            return "\n\(number + 1). \(words.prefix(300))"
+        }.joined()
+        let shown = String(decoding: try JSONEncoder().encode(request.shown), as: UTF8.self)
         return template
+            .replacingOccurrences(of: "{{kind}}", with: kind.trimmingCharacters(in: .whitespacesAndNewlines))
             .replacingOccurrences(of: "{{pitch}}", with: String(Int(pitch.rounded())))
             .replacingOccurrences(of: "{{poses}}", with: list.isEmpty ? "none" : list)
+            .replacingOccurrences(of: "{{shown}}", with: request.shown.isEmpty ? "none" : shown)
+            // Last, so that nothing the holder types is taken for a placeholder.
+            .replacingOccurrences(of: "{{wishes}}", with: wishes.isEmpty ? "nothing, so the choice is yours" : wishes)
+    }
+
+    /// Asks the first model, and the next one too whenever an answer is slow or no use.
+    /// The first good answer wins and the rest are cancelled.
+    public static func firstAnswer<Answer: Sendable>(
+        from models: [Model], patience: Duration,
+        ask: @escaping @Sendable (Model) async throws -> Answer
+    ) async throws -> Answer {
+        try await withThrowingTaskGroup(of: Event<Answer>.self) { group in
+            defer { group.cancelAll() }
+            var waiting = models
+            var running = 0
+            var failure: any Error = Problem(code: "model_not_found", message: "No model is set up")
+            var asksNext = true
+
+            while true {
+                if asksNext, !waiting.isEmpty {
+                    let model = waiting.removeFirst(), left = waiting.count
+                    running += 1
+                    group.addTask {
+                        do { return .answer(try await ask(model)) } catch { return .failure(error) }
+                    }
+                    group.addTask {
+                        try? await Task.sleep(for: patience)
+                        return .slow(left: left)
+                    }
+                }
+                asksNext = false
+                guard running > 0, let event = try await group.next() else { throw failure }
+
+                switch event {
+                case .answer(let answer):
+                    return answer
+                case .failure(let error):
+                    running -= 1
+                    failure = error
+                    if (error as? Problem)?.isWorthAnotherModel == true {
+                        asksNext = true
+                    } else {
+                        // Such as a refused key or no internet. Other models would fail as well.
+                        waiting = []
+                    }
+                case .slow(let left):
+                    // Old news when another model was asked since.
+                    asksNext = left == waiting.count
+                }
+            }
+        }
+    }
+
+    private enum Event<Answer: Sendable>: Sendable {
+        case answer(Answer), failure(any Error), slow(left: Int)
     }
 
     /// Written by hand, because the model fills fields in the order the schema lists them

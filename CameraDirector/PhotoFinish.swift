@@ -64,6 +64,11 @@ enum PhotoFinish {
         return matrix.outputImage ?? picture
     }
 
+    /// Swaps left and right, so that a selfie matches the preview.
+    static func mirrored(_ picture: CGImage) -> CGImage? {
+        render(CIImage(cgImage: picture).oriented(.upMirrored))
+    }
+
     static func render(_ picture: CIImage) -> CGImage? {
         context.createCGImage(picture, from: picture.extent)
     }

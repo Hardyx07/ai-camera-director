@@ -1,41 +1,90 @@
-[
-  {
-    "title": "Full body",
-    "why": "Head to toe, with room around them",
-    "frameBox": [0, 0, 1000, 1000],
-    "subjectBox": [120, 340, 880, 660],
-    "poseId": null,
-    "phonePitch": 0,
-    "exposureBias": 0,
-    "warmth": 0,
-    "freezesMotion": false,
-    "blursBackground": false,
-    "lightSide": null
-  },
-  {
-    "title": "Half body",
-    "why": "Waist up, with a soft background",
-    "frameBox": [0, 0, 1000, 1000],
-    "subjectBox": [140, 220, 1000, 780],
-    "poseId": null,
-    "phonePitch": 0,
-    "exposureBias": 0,
-    "warmth": 0,
-    "freezesMotion": false,
-    "blursBackground": true,
-    "lightSide": null
-  },
-  {
-    "title": "One arm up",
-    "why": "A simple pose with some energy",
-    "frameBox": [0, 0, 1000, 1000],
-    "subjectBox": [100, 340, 900, 660],
-    "poseId": "arm-up",
-    "phonePitch": 0,
-    "exposureBias": 0,
-    "warmth": 0,
-    "freezesMotion": false,
-    "blursBackground": false,
-    "lightSide": null
-  }
-]
+{
+  "person": [
+    {
+      "title": "Full body",
+      "why": "Head to toe, with room around them",
+      "action": "Put your weight on one leg and look past the camera",
+      "frameBox": [0, 0, 1000, 1000],
+      "subjectBox": [120, 340, 880, 660],
+      "poseId": null,
+      "phonePitch": 0,
+      "exposureBias": 0,
+      "warmth": 0,
+      "freezesMotion": false,
+      "blursBackground": false,
+      "lightSide": null
+    },
+    {
+      "title": "Half body",
+      "why": "Waist up, with a soft background",
+      "action": "Turn your shoulders a little and bring your chin forward",
+      "frameBox": [0, 0, 1000, 1000],
+      "subjectBox": [140, 220, 1000, 780],
+      "poseId": null,
+      "phonePitch": 0,
+      "exposureBias": 0,
+      "warmth": 0,
+      "freezesMotion": false,
+      "blursBackground": true,
+      "lightSide": null
+    },
+    {
+      "title": "One arm up",
+      "why": "A simple pose with some energy",
+      "action": "Reach up as if you are waving to someone far away",
+      "frameBox": [0, 0, 1000, 1000],
+      "subjectBox": [100, 340, 900, 660],
+      "poseId": "arm-up",
+      "phonePitch": 0,
+      "exposureBias": 0,
+      "warmth": 0,
+      "freezesMotion": false,
+      "blursBackground": false,
+      "lightSide": null
+    }
+  ],
+  "selfie": [
+    {
+      "title": "Close up",
+      "why": "Your face fills the photo, and the rest is soft",
+      "action": "Face a window or open shade, and bring your chin forward",
+      "frameBox": [0, 0, 1000, 1000],
+      "subjectBox": [200, 320, 585, 680],
+      "poseId": null,
+      "phonePitch": -8,
+      "exposureBias": 0,
+      "warmth": 0,
+      "freezesMotion": false,
+      "blursBackground": true,
+      "lightSide": null
+    },
+    {
+      "title": "Off to one side",
+      "why": "Leaves room to show where you are",
+      "action": "Turn until the best part of the place is beside you",
+      "frameBox": [0, 0, 1000, 1000],
+      "subjectBox": [240, 120, 520, 381],
+      "poseId": null,
+      "phonePitch": -5,
+      "exposureBias": 0,
+      "warmth": 0,
+      "freezesMotion": false,
+      "blursBackground": false,
+      "lightSide": null
+    },
+    {
+      "title": "From above",
+      "why": "A slightly high angle flatters most faces",
+      "action": "Lift the phone, and look up with your eyes, not your chin",
+      "frameBox": [0, 0, 1000, 1000],
+      "subjectBox": [260, 350, 580, 649],
+      "poseId": null,
+      "phonePitch": -18,
+      "exposureBias": 0,
+      "warmth": 0,
+      "freezesMotion": false,
+      "blursBackground": true,
+      "lightSide": null
+    }
+  ]
+}

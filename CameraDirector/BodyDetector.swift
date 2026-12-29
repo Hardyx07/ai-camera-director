@@ -20,12 +20,7 @@ enum BodyDetector {
 
         let outlines = (people.results ?? []).map { Box($0.boundingBox) }
         return try (poses.results ?? []).compactMap { person in
-            let points = try person.recognizedPoints(.all)
-            var joints: [BodyJoint: PhotoPoint] = [:]
-            for (joint, name) in names {
-                guard let point = points[name], point.confidence >= minimumConfidence else { continue }
-                joints[joint] = PhotoPoint(point.location)
-            }
+            let joints = try readJoints(of: person)
             // Fewer joints than this is usually a false alarm.
             guard joints.count >= 5, let frame = Box(around: Array(joints.values)) else { return nil }
 
@@ -36,6 +31,37 @@ enum BodyDetector {
             }
             return Figure(box: frame.padded, joints: joints)
         }
+    }
+
+    /// People at arm's length. Each figure's area is the head alone, from hair to chin.
+    static func closeUps(with handler: VNImageRequestHandler) throws -> [Figure] {
+        let faces = VNDetectFaceRectanglesRequest()
+        let poses = VNDetectHumanBodyPoseRequest()
+        try handler.perform([faces, poses])
+        let people = try (poses.results ?? []).map { try readJoints(of: $0) }
+        return (faces.results ?? []).map { face in
+            // A face rectangle starts halfway up the forehead.
+            let area = face.boundingBox
+            let head = Box(CGRect(
+                x: area.minX - area.width * 0.05, y: area.minY - area.height * 0.05,
+                width: area.width * 1.1, height: area.height * 1.45
+            ))
+            let owner = people.first { joints in
+                guard let nose = joints[.nose] else { return false }
+                return nose.x > head.left && nose.x < head.right && nose.y > head.top && nose.y < head.bottom
+            }
+            return Figure(box: head, joints: owner ?? [:])
+        }
+    }
+
+    private static func readJoints(of person: VNHumanBodyPoseObservation) throws -> [BodyJoint: PhotoPoint] {
+        let points = try person.recognizedPoints(.all)
+        var joints: [BodyJoint: PhotoPoint] = [:]
+        for (joint, name) in names {
+            guard let point = points[name], point.confidence >= minimumConfidence else { continue }
+            joints[joint] = PhotoPoint(point.location)
+        }
+        return joints
     }
 
     /// Every head whose face might be recognised. Two methods, because each misses some.

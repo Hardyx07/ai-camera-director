@@ -49,6 +49,8 @@ private extension Path {
 struct ShotOutline: View {
     let shot: ShotPlan
     let pose: Pose?
+    /// Draws an oval for the head alone.
+    var isSelfie = false
     var guidance: Guidance?
 
     var body: some View {
@@ -62,7 +64,7 @@ struct ShotOutline: View {
                         width: target.width / 1000 * size.width, height: target.height / 1000 * size.height
                     )
                     context.stroke(
-                        Path(roundedRect: frame, cornerRadius: size.width * 0.05),
+                        isSelfie ? Path(ellipseIn: frame) : Path(roundedRect: frame, cornerRadius: size.width * 0.05),
                         with: .color(.white.opacity(0.7)), style: .init(lineWidth: 2, dash: [8, 6])
                     )
                 }

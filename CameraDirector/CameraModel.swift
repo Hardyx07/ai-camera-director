@@ -11,35 +11,59 @@ final class CameraModel {
     private(set) var lastPhoto: UIImage?
     private(set) var zoom = 1.0
     private(set) var zoomRange: ZoomRange?
+    private(set) var side = CameraSide.back
     private var focus: PhotoPoint?
 
     var session: AVCaptureSession { service.session }
 
     let bodies: BodyTracker
-    private let service: CameraService
+    private let back: CameraService
+    private let front: CameraService
+    private var service: CameraService { side == .back ? back : front }
     private let log = AppLog.shared
 
     init() {
         bodies = BodyTracker()
-        service = CameraService(tracker: bodies)
+        back = CameraService(side: .back, tracker: bodies)
+        front = CameraService(side: .front, tracker: bodies)
     }
 
-    /// Call once. Follows the camera until the calling task is cancelled.
-    func followCamera() async {
-        for await event in service.events { handle(event) }
+    /// Call once for each side. Follows that camera until the calling task is cancelled.
+    func follow(_ side: CameraSide) async {
+        for await event in (side == .back ? back : front).events where side == self.side { handle(event) }
     }
 
     func start() async {
+        let side = side
         do {
             let range = try await service.start()
+            // The holder may have switched again meanwhile.
+            guard side == self.side else { return }
             if range != zoomRange {
                 zoomRange = range
-                log.add("Zoom \(range.minimum)x to \(range.maximum)x, sees \(Int(range.widestView))° at its widest")
+                log.add("""
+                Zoom of the \(side.rawValue) camera: \(range.minimum)x to \(range.maximum)x, \
+                sees \(Int(range.widestView))° at its widest
+                """)
             }
+            setZoom(zoom)
         } catch {
+            guard side == self.side else { return }
             isReady = false
             report("Camera", error)
         }
+    }
+
+    func use(_ side: CameraSide) async {
+        guard side != self.side else { return }
+        resetSettings()
+        service.stop()
+        self.side = side
+        isReady = false
+        message = "Starting camera"
+        zoomRange = nil
+        zoom = 1
+        await start()
     }
 
     func stop() {

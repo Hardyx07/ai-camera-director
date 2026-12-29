@@ -1,0 +1,29 @@
+{
+  "first": {
+    "person": [
+      "Sitting down, looking away",
+      "Full body, with the place around them",
+      "A moody photo with strong light",
+      "Something casual, as if nobody posed"
+    ],
+    "scenery": [
+      "Calm and simple, with lots of empty space",
+      "Something dramatic",
+      "A close detail",
+      "Lines that lead into the photo"
+    ],
+    "selfie": [
+      "Me and the place behind me",
+      "Close up, with soft light",
+      "Looking away, not at the camera",
+      "Something fun"
+    ]
+  },
+  "changes": [
+    "Something different",
+    "Closer",
+    "Further away",
+    "More dramatic",
+    "Simpler"
+  ]
+}

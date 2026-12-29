@@ -33,14 +33,17 @@ struct KeyScreen: View {
                     ForEach(models, id: \.name) { Text($0.label).tag($0.name) }
                 }
             } footer: {
-                Text("Each model has its own free limit. When one is used up, the next is tried.")
+                Text("""
+                Each model has its own free limit. When one is slow or used up, the next is asked too. The cards \
+                show which one answered.
+                """)
             }
             Section {
                 Link("Get a free key", destination: URL(string: "https://aistudio.google.com/apikey")!)
             } footer: {
                 Text("""
-                Each scan sends Google one picture, with faces blurred on this phone first, and the names of \
-                your poses. On the free plan, Google may use them to improve its products.
+                Each request sends Google one picture, with faces blurred on this phone first, what you asked \
+                for, and the names of your poses. On the free plan, Google may use them to improve its products.
                 """)
             }
         }

@@ -3,7 +3,11 @@
   "properties": {
     "scene": {
       "type": "string",
-      "description": "Where the light comes from and how soft it is, the strongest things to build a photo on, and what to keep out. At most 60 words."
+      "description": "Where the light comes from and how soft it is, the strongest things to build a photo on, and what to keep out. At most 40 words."
+    },
+    "reply": {
+      "type": "string",
+      "description": "One or two short sentences to the person, at most 30 words."
     },
     "shots": {
       "type": "array",
@@ -19,6 +23,10 @@
           "why": {
             "type": "string",
             "description": "What makes it a good photo here, in at most 10 plain words."
+          },
+          "action": {
+            "type": "string",
+            "description": "What to do that the camera cannot, in at most 14 words. Empty if there is nothing to add."
           },
           "frameBox": {
             "type": "array",
@@ -89,6 +97,7 @@
         "required": [
           "title",
           "why",
+          "action",
           "frameBox",
           "subjectBox",
           "lightSide",
@@ -104,6 +113,7 @@
   },
   "required": [
     "scene",
+    "reply",
     "shots"
   ]
 }

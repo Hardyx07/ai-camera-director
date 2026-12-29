@@ -21,6 +21,7 @@ struct PoseDraft: Identifiable {
 /// One shot being guided into.
 struct Attempt {
     let shot: ShotPlan
+    let kind: PhotoKind
     let pose: Pose?
     /// Nil when there is nothing to aim at.
     let scan: ScanView?
@@ -46,12 +47,30 @@ final class Director {
     let camera = CameraModel()
     let poses = PoseStore()
     let rules = RulesStore()
-    let builtInShots = SharedFiles.load([ShotPlan].self, "builtin-shots")
+    let builtInShots = SharedFiles.load([PhotoKind: [ShotPlan]].self, "builtin-shots")
+    let wishIdeas = SharedFiles.load(WishIdeas.self, "wishes")
+
+    /// Selfies use the front camera, everything else the back one.
+    var kind = PhotoKind.person {
+        didSet {
+            guard kind != oldValue else { return }
+            chosenFrom = nil
+            attempt = nil
+            Task { await camera.use(kind == .selfie ? .front : .back) }
+        }
+    }
+    /// What the holder wants from the next scan, in their own words.
+    var wish = ""
 
     private(set) var mode = Mode.free {
         didSet {
             UIApplication.shared.isIdleTimerDisabled = mode != .free
-            camera.bodies.setOn(mode == .guiding || mode == .recordingPose)
+            let target: BodyTracker.Target = switch mode {
+            case .guiding: kind == .selfie ? .heads : .bodies
+            case .recordingPose: .bodies
+            case .free, .scanning, .capturing, .readingPose: .nothing
+            }
+            camera.bodies.look(for: target)
             if mode == .free { camera.resetSettings() }
         }
     }
@@ -64,6 +83,9 @@ final class Director {
     let finder: ShotFinder
     private var scanning: Task<Void, Never>?
     private var hasPicture = false
+    private var asking: Task<Void, Never>?
+    /// True while the cards on screen wait for an answer.
+    private(set) var isAsking = false
 
     // Guiding
     private(set) var attempt: Attempt?
@@ -84,7 +106,11 @@ final class Director {
 
     private var listeners: [Task<Void, Never>] = []
     private let motion = MotionTracker()
-    private let words = SharedFiles.load([Cue: String].self, "instructions")
+    private let holderWords = SharedFiles.load([Cue: String].self, "instructions")
+    private let selfieWords = SharedFiles.load([Cue: String].self, "instructions-selfie")
+    private var words: [Cue: String] { kind == .selfie ? selfieWords : holderWords }
+    /// How far the camera in use looks up. The front one faces the other way.
+    private var pitch: Double { kind == .selfie ? -motion.pitch : motion.pitch }
     private let log = AppLog.shared
 
     init() { finder = ShotFinder(poses: poses, builtInShots: builtInShots) }
@@ -93,7 +119,7 @@ final class Director {
     var line: String {
         switch mode {
         case .free: camera.message
-        case .scanning: hasPicture ? "Finding shots" : words[.holdStill] ?? ""
+        case .scanning: !hasPicture ? words[.holdStill] ?? "" : finder.isSlow ? "Still finding shots" : "Finding shots"
         case .guiding: guidance.flatMap { words[$0.instruction.cue] } ?? "Looking"
         case .capturing: isFinishing ? "Got it" : words[.holdStill] ?? ""
         case .recordingPose: countdown.map(String.init) ?? poseNotice
@@ -104,7 +130,9 @@ final class Director {
     func activate() async {
         // Started once and kept, because each stream ends for good when its listener stops.
         if listeners.isEmpty {
-            listeners = [Task { await camera.followCamera() }, Task { await followBodies() }]
+            listeners = [
+                Task { await camera.follow(.back) }, Task { await camera.follow(.front) }, Task { await followBodies() },
+            ]
         }
         motion.start()
         await camera.start()
@@ -112,6 +140,7 @@ final class Director {
 
     func deactivate() {
         // Turning is not followed in the background, so nothing can be aimed at afterwards.
+        stopAsking()
         cards = nil
         chosenFrom = nil
         if attempt?.scan != nil { attempt = nil }
@@ -156,25 +185,52 @@ final class Director {
 // MARK: - Scanning
 
 extension Director {
-    func startScan() {
+    /// - Parameter wishes: what was asked for before, when this replaces an earlier scan.
+    func startScan(again wishes: [String]? = nil) {
         guard mode == .free else { return }
+        stopAsking()
         cards = nil
         chosenFrom = nil
         hasPicture = false
         mode = .scanning
-        scanning = Task { await findCards() }
+        let request = ShotRequest(kind: kind, wishes: wishes ?? (wish.isEmpty ? [] : [wish]))
+        scanning = Task { await findCards(for: request) }
     }
 
-    private func findCards() async {
+    /// Asks about the same scan again. Without a wish, it repeats the last request.
+    func ask(for wish: String? = nil) {
+        guard var set = cards, !isAsking else { return }
+        if let wish {
+            set.request.wishes.append(wish)
+            set.request.shown = set.cards.filter { !$0.isBuiltIn }.map(\.shot)
+        }
+        isAsking = true
+        asking = Task {
+            let answered = await finder.answer(set)
+            guard !Task.isCancelled else { return }
+            isAsking = false
+            // The cards may have been closed meanwhile.
+            if cards?.id == set.id { cards = answered }
+        }
+    }
+
+    func stopAsking() {
+        asking?.cancel()
+        isAsking = false
+    }
+
+    private func findCards(for request: ShotRequest) async {
         do {
             let scan = try await takeScan()
             guard !Task.isCancelled else { return }
             hasPicture = true
             camera.setZoom(1)
-            let found = await finder.cards(for: scan)
+            let found = await finder.answer(CardSet(scan: scan, request: request))
             // Going to the background or pressing Cancel ends a scan.
             guard !Task.isCancelled else { return }
             mode = .free
+            // Each wish is about one place.
+            wish = ""
             cards = found
         } catch {
             guard !Task.isCancelled else { return }
@@ -193,9 +249,13 @@ extension Director {
 
         // From here on, turning is measured from where the scan points.
         motion.resetTurn()
-        let view = range.view(pitch: motion.pitch, at: zoom)
+        let view = range.view(pitch: pitch, at: zoom)
         let photo = try await camera.capturePhoto()
-        let picture = await Task.detached { uprightImage(from: photo, longestSide: 2048) }.value
+        let isSelfie = kind == .selfie
+        let picture = await Task.detached {
+            let picture = uprightImage(from: photo, longestSide: 2048)
+            return isSelfie ? picture.flatMap(PhotoFinish.mirrored) : picture
+        }.value
         guard let picture else { throw CameraError.noPhotoData }
         log.add("Scanned at \(zoom)x, tilted \(Int(view.pitch.rounded()))°")
         return Scan(picture: picture, view: view, zoom: zoom)
@@ -203,7 +263,8 @@ extension Director {
 
     #if DEBUG
     /// Shows cards on a simulator, which has no camera. Only the launch check uses this.
-    func showSampleCards() async {
+    /// Selfies show a conversation, and people show what happens without a key.
+    func showSampleCards(for kind: PhotoKind) async {
         let size = CGSize(width: 1536, height: 2048)
         let stripes = UIGraphicsImageRenderer(size: size).image { context in
             for row in 0..<32 {
@@ -217,7 +278,17 @@ extension Director {
               let safe = try? UploadPicture.hiding([face], in: picture, longestSide: 1024)
         else { return }
         let view = ScanView(pitch: 0, horizontalFieldOfView: 90, verticalFieldOfView: 106)
-        cards = await finder.cards(for: Scan(picture: safe, view: view, zoom: 0.5))
+        let scan = Scan(picture: safe, view: view, zoom: kind == .selfie ? 1 : 0.5)
+        var set = CardSet(scan: scan, request: ShotRequest(kind: kind))
+        if kind == .selfie {
+            set.request.wishes = ["Me and the place behind me"]
+            set.cards = finder.builtInCards(for: set)
+            set.reply = "The green stripes are the calmest part, so keep them behind you and let the light come from the side."
+            set.source = "Balanced (3.6 Flash), 6.2 s"
+            cards = set
+        } else {
+            cards = await finder.answer(set)
+        }
     }
 
     /// Shows a finished photo: a green "person" that must stay sharp and must not glow
@@ -256,14 +327,17 @@ extension Director {
     /// A shot that does not depend on the scene.
     func begin(_ shot: ShotPlan) {
         chosenFrom = nil
-        start(Attempt(shot: shot, pose: shot.poseId.flatMap(poses.pose), scan: nil, zoom: 1))
+        start(Attempt(shot: shot, kind: kind, pose: shot.poseId.flatMap(poses.pose), scan: nil, zoom: 1))
     }
 
     func choose(_ card: Card, from set: CardSet) {
+        stopAsking()
         cards = nil
         chosenFrom = set
+        // In a selfie the holder turns together with the phone, so there is nothing to aim at.
+        let isAimed = !card.isBuiltIn && set.request.kind != .selfie
         start(Attempt(
-            shot: card.shot, pose: card.pose, scan: card.isBuiltIn ? nil : set.scan.view,
+            shot: card.shot, kind: set.request.kind, pose: card.pose, scan: isAimed ? set.scan.view : nil,
             zoom: card.shot.zoom(scannedAt: set.scan.zoom)
         ))
     }
@@ -293,7 +367,8 @@ extension Director {
         chosenFrom = nil
         start(Attempt(
             shot: ShotPlan(title: "Aim test", frameBox: Box(top: 200, left: 500, bottom: 600, right: 900)),
-            pose: nil, scan: ScanView(pitch: motion.pitch, horizontalFieldOfView: 90, verticalFieldOfView: 90),
+            kind: .scenery, pose: nil,
+            scan: ScanView(pitch: motion.pitch, horizontalFieldOfView: 90, verticalFieldOfView: 90),
             zoom: 1
         ))
     }
@@ -307,7 +382,7 @@ extension Director {
     private func guide(with sighting: Sighting) {
         guard var engine else { return }
         let reading = Reading(
-            time: sighting.time, turn: motion.turn, pitch: motion.pitch, bodies: sighting.bodies
+            time: sighting.time, turn: motion.turn, pitch: pitch, bodies: sighting.bodies
         )
         // About a minute and a half, which is far longer than a shot should take.
         if let count = recording?.readings.count, count < 1200 {
@@ -317,8 +392,8 @@ extension Director {
         let next = engine.update(reading)
         self.engine = engine
         if next.instruction != guidance?.instruction {
-            let turn = Int(motion.turn.rounded()), pitch = Int(motion.pitch.rounded())
-            log.add("\(next.instruction.cue), turned \(turn)°, tilted \(pitch)°, \(sighting.bodies.count) seen")
+            let turn = Int(motion.turn.rounded()), tilt = Int(pitch.rounded())
+            log.add("\(next.instruction.cue), turned \(turn)°, tilted \(tilt)°, \(sighting.bodies.count) seen")
         }
         guidance = next
         if let subject = next.subject {
